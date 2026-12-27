@@ -37,6 +37,20 @@ String freshness(String? iso, {DateTime? now}) {
   return 'قبل ${diff.inDays} يوم';
 }
 
+/// بيرجّع الوقت بصيغة 24 ساعة "16:00" سواء جاله "16:00" أو "4:00 م".
+String hhmm(String time) {
+  final raw = time.trim();
+  if (raw.isEmpty) return '';
+  final m = RegExp(r'^(\d{1,2}):(\d{2})\s*(ص|م)?$').firstMatch(raw);
+  if (m == null) return raw;
+  var hour = int.parse(m.group(1)!);
+  final minute = m.group(2)!;
+  final period = m.group(3);
+  if (period == 'م' && hour < 12) hour += 12;
+  if (period == 'ص' && hour == 12) hour = 0;
+  return '${hour.toString().padLeft(2, '0')}:$minute';
+}
+
 bool isHttp(String url) => url.startsWith('http://') || url.startsWith('https://');
 
 /// منع أي محاولة لعرض حاجة غير http(s) كرابط مشاهدة.
@@ -58,8 +72,12 @@ String _toArabicDigits(String input) {
 
 /// 16:00 → ٤:٠٠ م. بياخد نفس الساعة اللي الموقع بيعرضها، من غير أي تحويل تاني.
 String arTime(String time) {
-  final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(time.trim());
-  if (m == null) return time.isEmpty ? '—' : time;
+  final raw = time.trim();
+  if (raw.isEmpty) return '—';
+  // الموقع بقى يبعت الوقت مجهّز (4:00 م). بنعرضه زي ما هو عشان الشكلين ما يختلفوش.
+  if (raw.contains('ص') || raw.contains('م')) return raw;
+  final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(raw);
+  if (m == null) return raw;
   final hour = int.parse(m.group(1)!);
   final minute = m.group(2)!;
   final period = hour < 12 ? 'ص' : 'م';
