@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../core/brand.dart';
@@ -29,6 +30,33 @@ class Monogram extends StatelessWidget {
       child: Text(
         letter,
         style: Brand.t(size * 0.46, weight: FontWeight.w800, color: color),
+      ),
+    );
+  }
+}
+
+/// شعار النادي الحقيقي من أصول الموقع، والدايرة بالحرف لو الصورة فشلت.
+class Crest extends StatelessWidget {
+  const Crest({super.key, required this.url, required this.name, this.size = 30});
+
+  final String url;
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Monogram(name, size: size);
+    if (url.trim().isEmpty) return fallback;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CachedNetworkImage(
+        imageUrl: url,
+        cacheKey: url,
+        fit: BoxFit.contain,
+        fadeInDuration: const Duration(milliseconds: 120),
+        placeholder: (_, __) => fallback,
+        errorWidget: (_, __, ___) => fallback,
       ),
     );
   }
@@ -141,7 +169,7 @@ class MatchCard extends StatelessWidget {
                   Expanded(
                     child: Row(
                       children: [
-                        Monogram(match.homeAr, size: 26),
+                        Crest(url: match.homeCrest, name: match.homeAr, size: 28),
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
@@ -180,7 +208,7 @@ class MatchCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Monogram(match.awayAr, size: 26),
+                        Crest(url: match.awayCrest, name: match.awayAr, size: 28),
                       ],
                     ),
                   ),
