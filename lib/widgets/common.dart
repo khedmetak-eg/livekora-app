@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../core/brand.dart';
@@ -50,13 +49,16 @@ class Crest extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CachedNetworkImage(
-        imageUrl: url,
-        cacheKey: url,
+      child: Image.network(
+        url,
         fit: BoxFit.contain,
-        fadeInDuration: const Duration(milliseconds: 120),
-        placeholder: (_, __) => fallback,
-        errorWidget: (_, __, ___) => fallback,
+        filterQuality: FilterQuality.medium,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => fallback,
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          if (wasSynchronouslyLoaded || frame != null) return child;
+          return fallback;
+        },
       ),
     );
   }
