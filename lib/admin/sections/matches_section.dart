@@ -18,6 +18,7 @@ class MatchesSection extends StatefulWidget {
 
 class _MatchesSectionState extends State<MatchesSection> {
   Map<String, Broadcast> _links = const {};
+  Map<String, String> _library = const {};
   bool _loading = true;
   String? _error;
 
@@ -34,9 +35,17 @@ class _MatchesSectionState extends State<MatchesSection> {
     });
     try {
       final links = await widget.api.broadcasts();
+      final libraryRows = await widget.api.libraryRows();
+      final library = <String, String>{};
+      for (final row in libraryRows) {
+        final ch = '${row['channel'] ?? ''}'.trim().toLowerCase();
+        final url = '${row['url'] ?? ''}'.trim();
+        if (ch.isNotEmpty && url.isNotEmpty) library[ch] = url;
+      }
       if (!mounted) return;
       setState(() {
         _links = links;
+        _library = library;
         _loading = false;
       });
     } catch (e) {
@@ -132,6 +141,23 @@ class _MatchesSectionState extends State<MatchesSection> {
     }
   }
 
+  String _resolvedUrl(String slug) {
+    final b = _links[slug];
+    if (b == null) return '';
+    final direct = safeUrl(b.url);
+    if (direct != null) return direct;
+    return _library[b.channel.trim().toLowerCase()] ?? '';
+  }
+
+  String _linkLabel(MatchItem m) {
+    final b = _links[m.slug];
+    if (b == null || b.channel.trim().isEmpty) {
+      return 'مفيش رابط — سيتم الإعلان عن القناة';
+    }
+    final url = _resolvedUrl(m.slug);
+    return url.isEmpty ? 'شاهد على ${b.channel}' : 'شاهد على ${b.channel} · $url';
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.data == null) {
@@ -176,10 +202,8 @@ class _MatchesSectionState extends State<MatchesSection> {
                         style: Brand.t(11.5, color: Brand.muted)),
                     const SizedBox(height: 3),
                     Text(
-                      _links[m.slug] == null
-                          ? 'مفيش رابط — سيتم الإعلان عن القناة'
-                          : '${_links[m.slug]!.channel} · ${_links[m.slug]!.url}',
-                      maxLines: 1,
+                      _linkLabel(m),
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: Brand.t(11.5, color: _links[m.slug] == null ? Brand.amber : Brand.green),
                     ),
