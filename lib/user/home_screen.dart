@@ -118,12 +118,12 @@ class HomeTab extends StatelessWidget {
   }
 
   Widget _matchCard(BuildContext context, AppState state, MatchItem m) {
-    final b = state.broadcastFor(m.slug);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: MatchCard(
         match: m,
-        channel: b?.channel,
+        watchChannel: state.channelFor(m.slug),
+        watchUrl: state.watchUrlFor(m.slug),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => MatchScreen(slug: m.slug, fallback: m)),
         ),
@@ -167,9 +167,9 @@ class HomeTab extends StatelessWidget {
   }
 
   Widget _watchButton(BuildContext context, AppState state, String slug, String fallbackLabel) {
-    final b = state.broadcastFor(slug);
-    final url = b == null ? null : safeUrl(b.url);
-    final label = b?.channel ?? fallbackLabel;
+    final channel = state.channelFor(slug);
+    final url = state.watchUrlFor(slug);
+    final label = channel == null ? fallbackLabel : 'شاهد على $channel';
     if (url == null) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
