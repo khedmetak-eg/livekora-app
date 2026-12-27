@@ -76,7 +76,7 @@ class _MatchesSectionState extends State<MatchesSection> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('${m.league} · ${arDate(m.date)} · ${m.time}',
+              Text('${m.league} · ${arDate(m.date)} · ${arTime(m.time)}',
                   style: Brand.t(12, color: Brand.muted)),
               const SizedBox(height: 12),
               TextField(
@@ -172,7 +172,7 @@ class _MatchesSectionState extends State<MatchesSection> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 3),
-                    Text('${m.league} · ${arDate(m.date)} · ${m.time}',
+                    Text('${m.league} · ${arDate(m.date)} · ${arTime(m.time)}',
                         style: Brand.t(11.5, color: Brand.muted)),
                     const SizedBox(height: 3),
                     Text(
