@@ -20,6 +20,8 @@ class MatchItem {
     this.ag,
     this.summary = '',
     this.stats = '',
+    this.homeCrest = '',
+    this.awayCrest = '',
   });
 
   final String slug;
@@ -34,6 +36,8 @@ class MatchItem {
   final int? ag;
   final String summary;
   final String stats;
+  final String homeCrest;
+  final String awayCrest;
 
   bool get played => hg != null && ag != null;
   bool get isToday => status == 'today';
@@ -53,6 +57,8 @@ class MatchItem {
         ag: _i(j['ag']),
         summary: _s(j['summary']),
         stats: _s(j['stats']),
+        homeCrest: _s(j['home_crest']),
+        awayCrest: _s(j['away_crest']),
       );
 }
 
@@ -71,6 +77,7 @@ class StandingRow {
     required this.pts,
     required this.form,
     required this.zone,
+    this.crest = '',
   });
 
   final int pos;
@@ -86,6 +93,7 @@ class StandingRow {
   final int pts;
   final String form;
   final String zone;
+  final String crest;
 
   factory StandingRow.fromJson(Map<String, dynamic> j) => StandingRow(
         pos: _i(j['pos']) ?? 0,
@@ -101,6 +109,7 @@ class StandingRow {
         pts: _i(j['pts']) ?? 0,
         form: _s(j['form']),
         zone: _s(j['zone']),
+        crest: _s(j['crest']),
       );
 }
 
