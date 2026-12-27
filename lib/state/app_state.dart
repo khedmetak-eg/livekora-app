@@ -118,10 +118,15 @@ class AppState extends ChangeNotifier {
 
   String _readable(Object e) {
     final t = e.toString().toLowerCase();
-    if (t.contains('timeout') || t.contains('socket') || t.contains('failed host')) {
-      return 'مفيش اتصال بالنت دلوقتي — بتراجع نسخة محفوظة.';
+    if (t.contains('timeout') ||
+        t.contains('socket') ||
+        t.contains('failed host') ||
+        t.contains('clientexception') ||
+        t.contains('failed to fetch') ||
+        t.contains('xmlhttprequest')) {
+      return 'مفيش اتصال بالنت دلوقتي — بتشوف نسخة محفوظة على الجهاز.';
     }
-    return 'مش قادر أجيب آخر البيانات: $e';
+    return 'مش قادر أجيب آخر البيانات دلوقتي — بتشوف نسخة محفوظة على الجهاز.';
   }
 
   @override
