@@ -246,6 +246,7 @@ class _LibrarySectionState extends State<LibrarySection> {
           children: [
             Expanded(
               child: FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                 onPressed: _busy ? null : _publish,
                 icon: _busy
                     ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
@@ -255,6 +256,7 @@ class _LibrarySectionState extends State<LibrarySection> {
             ),
             const SizedBox(width: 8),
             OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
               onPressed: _addRule,
               icon: const Icon(Icons.add, size: 18),
               label: const Text('قناة'),
