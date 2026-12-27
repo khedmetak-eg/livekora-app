@@ -71,6 +71,36 @@ class AdminApi {
     await client.from('broadcasts').delete().eq('slug', slug).timeout(timeout);
   }
 
+  /// مكتبة القنوات على السيرفر (channel + url + قاعدة الدوري/الوقت).
+  Future<List<Map<String, dynamic>>> libraryRows() async {
+    final rows = await _reader
+        .from('library')
+        .select('id,channel,url,league,from_time,to_time')
+        .order('channel')
+        .timeout(timeout);
+    return _rows(rows);
+  }
+
+  Future<void> addLibraryChannel({
+    required String channel,
+    required String url,
+    String league = '',
+    String from = '',
+    String to = '',
+  }) async {
+    await client.from('library').insert({
+      'channel': channel.trim(),
+      'url': url.trim(),
+      'league': league.trim().isEmpty ? null : league.trim(),
+      'from_time': from.trim().isEmpty ? null : from.trim(),
+      'to_time': to.trim().isEmpty ? null : to.trim(),
+    }).timeout(timeout);
+  }
+
+  Future<void> deleteLibraryChannel(String id) async {
+    await client.from('library').delete().eq('id', id).timeout(timeout);
+  }
+
   Future<List<Map<String, dynamic>>> newsRows() async {
     final rows = await client
         .from('news')
