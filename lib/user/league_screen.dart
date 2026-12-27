@@ -64,7 +64,7 @@ class _TableView extends StatelessWidget {
               SizedBox(width: 26, child: Text('#', style: Brand.t(11, color: muted))),
               Expanded(child: Text('الفريق', style: Brand.t(11, color: muted))),
               SizedBox(width: 30, child: Text('لعب', textAlign: TextAlign.center, style: Brand.t(11, color: muted))),
-              SizedBox(width: 38, child: Text('+/-', textAlign: TextAlign.center, style: Brand.t(11, color: muted))),
+              SizedBox(width: 40, child: Text('الفارق', textAlign: TextAlign.center, style: Brand.t(11, color: muted))),
               SizedBox(width: 34, child: Text('نقاط', textAlign: TextAlign.center, style: Brand.t(11, color: muted))),
             ],
           ),
@@ -97,7 +97,13 @@ class _TableView extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: 30, child: Text('${r.played}', textAlign: TextAlign.center, style: Brand.t(12.5))),
-                SizedBox(width: 38, child: Text(r.gd, textAlign: TextAlign.center, style: Brand.t(12.5))),
+                SizedBox(
+                  width: 40,
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(r.gd, textAlign: TextAlign.center, style: Brand.t(12.5)),
+                  ),
+                ),
                 SizedBox(
                   width: 34,
                   child: Text('${r.pts}', textAlign: TextAlign.center,
