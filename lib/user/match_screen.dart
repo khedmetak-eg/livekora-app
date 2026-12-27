@@ -41,7 +41,7 @@ class MatchScreen extends StatelessWidget {
                   const SizedBox(height: 14),
                   Row(
                     children: [
-                      Expanded(child: _team(match.homeAr)),
+                      Expanded(child: _team(match.homeAr, match.homeCrest)),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                         child: Text(
@@ -49,7 +49,7 @@ class MatchScreen extends StatelessWidget {
                           style: Brand.t(26, weight: FontWeight.w800),
                         ),
                       ),
-                      Expanded(child: _team(match.awayAr)),
+                      Expanded(child: _team(match.awayAr, match.awayCrest)),
                     ],
                   ),
                 ],
@@ -138,10 +138,10 @@ class MatchScreen extends StatelessWidget {
     );
   }
 
-  Widget _team(String name) {
+  Widget _team(String name, String crest) {
     return Column(
       children: [
-        Monogram(name, size: 44),
+        Crest(url: crest, name: name, size: 54),
         const SizedBox(height: 8),
         Text(
           name,
