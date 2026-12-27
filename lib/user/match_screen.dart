@@ -21,8 +21,8 @@ class MatchScreen extends StatelessWidget {
     if (match == null) {
       return Scaffold(appBar: AppBar(), body: const Center(child: Text('المباراة مش موجودة.')));
     }
-    final broadcast = state.broadcastFor(slug);
-    final url = broadcast == null ? null : safeUrl(broadcast.url);
+    final channel = state.channelFor(slug);
+    final url = state.watchUrlFor(slug);
 
     return Scaffold(
       appBar: AppBar(title: Text(match.league, style: Brand.t(15, weight: FontWeight.w700))),
@@ -71,22 +71,25 @@ class MatchScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  if (url == null)
+                  if (channel == null)
                     Text(
-                      'لسه مفيش قناة معلنة للمباراة دي. أول ما تتحدد هتظهر هنا.',
+                      'سيتم الإعلان عن القناة. أول ما تتحدد هتظهر هنا.',
                       style: Brand.t(13, color: Brand.muted, height: 1.7),
                     )
                   else ...[
-                    Text(
-                      broadcast!.channel.isEmpty ? 'رابط المشاهدة' : broadcast.channel,
-                      style: Brand.t(14, weight: FontWeight.w700),
-                    ),
+                    Text('شاهد على $channel', style: Brand.t(15, weight: FontWeight.w800)),
                     const SizedBox(height: 10),
-                    FilledButton.icon(
-                      onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-                      icon: const Icon(Icons.open_in_new, size: 18),
-                      label: const Text('افتح رابط المشاهدة'),
-                    ),
+                    if (url == null)
+                      Text(
+                        'القناة متسجلة، والرابط الرسمي هيتحط في مكتبة القنوات ويظهر هنا لوحده.',
+                        style: Brand.t(12, color: Brand.muted, height: 1.7),
+                      )
+                    else
+                      FilledButton.icon(
+                        onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+                        icon: const Icon(Icons.open_in_new, size: 18),
+                        label: const Text('افتح رابط المشاهدة'),
+                      ),
                     const SizedBox(height: 8),
                     Text(
                       'الرابط بيتفتح على القناة أو المنصة صاحبة الحقوق. التطبيق مابيعرضش فيديو ولا بث غير مرخّص.',
