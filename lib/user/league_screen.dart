@@ -87,7 +87,7 @@ class _TableView extends StatelessWidget {
                 Expanded(
                   child: Row(
                     children: [
-                      Monogram(r.team, size: 22),
+                      Crest(url: r.crest, name: r.team, size: 24),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(r.team, maxLines: 1, overflow: TextOverflow.ellipsis,
