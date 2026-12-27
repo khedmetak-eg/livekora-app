@@ -1,0 +1,36 @@
+name: livekora
+description: "لايف كورة — مباريات ونتائج وجداول الدوريات"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  supabase_flutter: ^2.8.0
+  http: ^1.2.2
+  url_launcher: ^6.3.1
+  shared_preferences: ^2.3.2
+
+dependency_overrides:
+  # 6.4.x reads flutter.compileSdkVersion inside the plugin's own android block,
+  # which the Flutter 3.24 Gradle plugin does not expose. 6.3.3 pins compileSdk 34.
+  app_links: 6.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/data.json
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo.ttf
