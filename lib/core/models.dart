@@ -1,0 +1,337 @@
+/// نماذج بيانات التطبيق. كلها بتيجي من data.json اللي بيتولد من الموقع،
+/// ما عدا الروابط (broadcasts) والأخبار المكتوبة والإعدادات — دي من سوبابيز.
+library;
+
+int? _i(dynamic v) => v is int ? v : (v is num ? v.toInt() : int.tryParse('${v ?? ''}'));
+
+String _s(dynamic v) => v == null ? '' : '$v';
+
+class MatchItem {
+  MatchItem({
+    required this.slug,
+    required this.date,
+    required this.time,
+    required this.leagueSlug,
+    required this.league,
+    required this.homeAr,
+    required this.awayAr,
+    required this.status,
+    this.hg,
+    this.ag,
+    this.summary = '',
+    this.stats = '',
+  });
+
+  final String slug;
+  final String date;
+  final String time;
+  final String leagueSlug;
+  final String league;
+  final String homeAr;
+  final String awayAr;
+  final String status;
+  final int? hg;
+  final int? ag;
+  final String summary;
+  final String stats;
+
+  bool get played => hg != null && ag != null;
+  bool get isToday => status == 'today';
+
+  String get scoreLine => played ? '$hg - $ag' : '';
+
+  factory MatchItem.fromJson(Map<String, dynamic> j) => MatchItem(
+        slug: _s(j['slug']),
+        date: _s(j['date']),
+        time: _s(j['time']),
+        leagueSlug: _s(j['league_slug']),
+        league: _s(j['league']),
+        homeAr: _s(j['home_ar']),
+        awayAr: _s(j['away_ar']),
+        status: _s(j['status']),
+        hg: _i(j['hg']),
+        ag: _i(j['ag']),
+        summary: _s(j['summary']),
+        stats: _s(j['stats']),
+      );
+}
+
+class StandingRow {
+  StandingRow({
+    required this.pos,
+    required this.team,
+    required this.teamSlug,
+    required this.played,
+    required this.w,
+    required this.d,
+    required this.l,
+    required this.gf,
+    required this.ga,
+    required this.gd,
+    required this.pts,
+    required this.form,
+    required this.zone,
+  });
+
+  final int pos;
+  final String team;
+  final String teamSlug;
+  final int played;
+  final int w;
+  final int d;
+  final int l;
+  final int gf;
+  final int ga;
+  final String gd;
+  final int pts;
+  final String form;
+  final String zone;
+
+  factory StandingRow.fromJson(Map<String, dynamic> j) => StandingRow(
+        pos: _i(j['pos']) ?? 0,
+        team: _s(j['team']),
+        teamSlug: _s(j['team_slug']),
+        played: _i(j['played']) ?? 0,
+        w: _i(j['w']) ?? 0,
+        d: _i(j['d']) ?? 0,
+        l: _i(j['l']) ?? 0,
+        gf: _i(j['gf']) ?? 0,
+        ga: _i(j['ga']) ?? 0,
+        gd: _s(j['gd']),
+        pts: _i(j['pts']) ?? 0,
+        form: _s(j['form']),
+        zone: _s(j['zone']),
+      );
+}
+
+class LeagueData {
+  LeagueData({
+    required this.slug,
+    required this.name,
+    required this.table,
+    required this.upcoming,
+    required this.results,
+  });
+
+  final String slug;
+  final String name;
+  final List<StandingRow> table;
+  final List<MatchItem> upcoming;
+  final List<MatchItem> results;
+
+  factory LeagueData.fromJson(Map<String, dynamic> j) => LeagueData(
+        slug: _s(j['slug']),
+        name: _s(j['name']),
+        table: ((j['table'] as List?) ?? const [])
+            .map((e) => StandingRow.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList(),
+        upcoming: ((j['upcoming'] as List?) ?? const [])
+            .map((e) => MatchItem.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList(),
+        results: ((j['results'] as List?) ?? const [])
+            .map((e) => MatchItem.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList(),
+      );
+}
+
+class NewsItem {
+  NewsItem({
+    required this.id,
+    required this.kicker,
+    required this.title,
+    required this.paragraphs,
+    required this.sourceName,
+    required this.sourceUrl,
+    this.generated = true,
+    this.hidden = false,
+    this.createdAt = '',
+  });
+
+  final String id;
+  final String kicker;
+  final String title;
+  final List<String> paragraphs;
+  final String sourceName;
+  final String sourceUrl;
+  final bool generated;
+  final bool hidden;
+  final String createdAt;
+
+  NewsItem copyWith({bool? hidden}) => NewsItem(
+        id: id,
+        kicker: kicker,
+        title: title,
+        paragraphs: paragraphs,
+        sourceName: sourceName,
+        sourceUrl: sourceUrl,
+        generated: generated,
+        hidden: hidden ?? this.hidden,
+        createdAt: createdAt,
+      );
+
+  factory NewsItem.fromJson(Map<String, dynamic> j) => NewsItem(
+        id: _s(j['id']),
+        kicker: _s(j['kicker']),
+        title: _s(j['title']),
+        paragraphs: ((j['paragraphs'] as List?) ?? const []).map((e) => '$e').toList(),
+        sourceName: _s(j['source_name']),
+        sourceUrl: _s(j['source_url']),
+      );
+
+  /// خبر مكتوب من الأدمن (جدول news في سوبابيز).
+  factory NewsItem.fromRow(Map<String, dynamic> j) {
+    final body = _s(j['body']);
+    return NewsItem(
+      id: _s(j['id']),
+      kicker: _s(j['created_at']).split('T').first,
+      title: _s(j['title']),
+      paragraphs: body
+          .split(RegExp(r'\n\s*\n'))
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList(),
+      sourceName: 'لايف كورة',
+      sourceUrl: '',
+      generated: false,
+      hidden: j['hidden'] == true,
+      createdAt: _s(j['created_at']),
+    );
+  }
+}
+
+class LiveRow {
+  LiveRow({
+    required this.slug,
+    required this.league,
+    required this.date,
+    required this.time,
+    required this.teams,
+    required this.watch,
+  });
+
+  final String slug;
+  final String league;
+  final String date;
+  final String time;
+  final String teams;
+  final String watch;
+
+  factory LiveRow.fromJson(Map<String, dynamic> j) => LiveRow(
+        slug: _s(j['slug']),
+        league: _s(j['league']),
+        date: _s(j['date']),
+        time: _s(j['time']),
+        teams: _s(j['teams']),
+        watch: _s(j['watch']),
+      );
+}
+
+/// رابط مشاهدة رسمي لمباراة (جدول broadcasts).
+class Broadcast {
+  Broadcast({required this.slug, required this.channel, required this.url});
+
+  final String slug;
+  final String channel;
+  final String url;
+
+  factory Broadcast.fromRow(Map<String, dynamic> j) => Broadcast(
+        slug: _s(j['slug']),
+        channel: _s(j['channel']),
+        url: _s(j['url']),
+      );
+}
+
+/// إعدادات الموقع (جدول settings، صف واحد id='site').
+class SiteSettings {
+  SiteSettings({
+    this.siteName = 'لايف كورة',
+    this.tagline = '',
+    this.contactLine = '',
+    this.liveEnabled = true,
+  });
+
+  final String siteName;
+  final String tagline;
+  final String contactLine;
+  final bool liveEnabled;
+
+  factory SiteSettings.fromRow(Map<String, dynamic> j) {
+    String pick(String k, String fallback) {
+      final v = _s(j[k]).trim();
+      return v.isEmpty ? fallback : v;
+    }
+
+    return SiteSettings(
+      siteName: pick('site_name', 'لايف كورة'),
+      tagline: pick('tagline', ''),
+      contactLine: pick('contact_line', ''),
+      liveEnabled: j['live_enabled'] != false,
+    );
+  }
+}
+
+class AppData {
+  AppData({
+    required this.generatedAt,
+    required this.today,
+    required this.yesterday,
+    required this.tomorrow,
+    required this.recent,
+    required this.live,
+    required this.leagues,
+    required this.news,
+    required this.counts,
+    required this.season,
+    required this.source,
+  });
+
+  final String generatedAt;
+  final List<MatchItem> today;
+  final List<MatchItem> yesterday;
+  final List<MatchItem> tomorrow;
+  final List<MatchItem> recent;
+  final List<LiveRow> live;
+  final List<LeagueData> leagues;
+  final List<NewsItem> news;
+  final Map<String, int> counts;
+  final String season;
+  final String source;
+
+  MatchItem? matchBySlug(String slug) {
+    for (final m in [...today, ...tomorrow, ...yesterday, ...recent]) {
+      if (m.slug == slug) return m;
+    }
+    for (final l in leagues) {
+      for (final m in [...l.upcoming, ...l.results]) {
+        if (m.slug == slug) return m;
+      }
+    }
+    return null;
+  }
+
+  factory AppData.fromJson(Map<String, dynamic> j) {
+    List<MatchItem> list(String key) => ((j[key] as List?) ?? const [])
+        .map((e) => MatchItem.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+    final countsRaw = (j['counts'] is Map) ? Map<String, dynamic>.from(j['counts'] as Map) : <String, dynamic>{};
+    return AppData(
+      generatedAt: _s(j['generated_at']),
+      today: list('today'),
+      yesterday: list('yesterday'),
+      tomorrow: list('tomorrow'),
+      recent: list('recent'),
+      live: ((j['live'] as List?) ?? const [])
+          .map((e) => LiveRow.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      leagues: ((j['leagues'] as List?) ?? const [])
+          .map((e) => LeagueData.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      news: ((j['news'] as List?) ?? const [])
+          .map((e) => NewsItem.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      counts: countsRaw.map((k, v) => MapEntry(k, _i(v) ?? 0)),
+      season: _s(j['season']),
+      source: _s(j['source']),
+    );
+  }
+}
