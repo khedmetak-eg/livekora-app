@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
+import 'models.dart';
 
 /// كل الشبكة بتعدي من هنا، وكل نداء له وقت نهائي. مفيش شاشة تستنى للأبد.
 class Remote {
