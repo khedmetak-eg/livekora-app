@@ -152,7 +152,7 @@ class HomeTab extends StatelessWidget {
                           const SizedBox(height: 3),
                           Text(row.teams, style: Brand.t(14, weight: FontWeight.w700)),
                           const SizedBox(height: 3),
-                          Text('${arDate(row.date)} · ${row.time}', style: Brand.t(11.5, color: Brand.muted)),
+                          Text('${arDate(row.date)} · ${arTime(row.time)}', style: Brand.t(11.5, color: Brand.muted)),
                         ],
                       ),
                     ),
