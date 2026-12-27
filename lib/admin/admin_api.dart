@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/config.dart';
@@ -12,6 +9,11 @@ class AdminApi {
   AdminApi(this.client);
 
   final SupabaseClient client;
+
+  /// عميل تاني من غير جلسة: بيقرأ زي الزائر بالظبط. جدول الروابط بيسمح
+  /// بالقراءة للزائر، والكتابة بس لحساب المالك — فالقراءة بتعدي من هنا.
+  static final SupabaseClient _reader =
+      SupabaseClient(AppConfig.supabaseUrl, AppConfig.supabaseKey);
 
   static const Duration timeout = Duration(seconds: 12);
 
@@ -36,20 +38,10 @@ class AdminApi {
     return const [];
   }
 
-  /// القراءة هنا بالمفتاح العام بس (زي الزائر): جدول الروابط بيسمح بالقراءة
-  /// للزائر، والكتابة بس لحساب المالك. الجلسة بتتستخدم في الكتابة لوحدها.
   Future<Map<String, Broadcast>> broadcasts() async {
-    final uri = Uri.parse(
-      '${AppConfig.supabaseUrl}/rest/v1/broadcasts?select=slug,channel,url',
-    );
-    final res = await http.get(uri, headers: {
-      'apikey': AppConfig.supabaseKey,
-      'Accept': 'application/json',
-    }).timeout(timeout);
+    final rows = await _reader.from('broadcasts').select('slug,channel,url').timeout(timeout);
     final out = <String, Broadcast>{};
-    if (res.statusCode != 200) return out;
-    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-    for (final r in _rows(decoded)) {
+    for (final r in _rows(rows)) {
       final b = Broadcast.fromRow(r);
       if (b.slug.isNotEmpty) out[b.slug] = b;
     }
