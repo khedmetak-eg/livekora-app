@@ -1,5 +1,9 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/config.dart';
 import '../core/models.dart';
 
 /// كل النداءات اللي أدمن التطبيق بيعملها. القراءة عامة، والكتابة مسموحة
@@ -32,10 +36,20 @@ class AdminApi {
     return const [];
   }
 
+  /// القراءة هنا بالمفتاح العام بس (زي الزائر): جدول الروابط بيسمح بالقراءة
+  /// للزائر، والكتابة بس لحساب المالك. الجلسة بتتستخدم في الكتابة لوحدها.
   Future<Map<String, Broadcast>> broadcasts() async {
-    final rows = await client.from('broadcasts').select('slug,channel,url').timeout(timeout);
+    final uri = Uri.parse(
+      '${AppConfig.supabaseUrl}/rest/v1/broadcasts?select=slug,channel,url',
+    );
+    final res = await http.get(uri, headers: {
+      'apikey': AppConfig.supabaseKey,
+      'Accept': 'application/json',
+    }).timeout(timeout);
     final out = <String, Broadcast>{};
-    for (final r in _rows(rows)) {
+    if (res.statusCode != 200) return out;
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    for (final r in _rows(decoded)) {
       final b = Broadcast.fromRow(r);
       if (b.slug.isNotEmpty) out[b.slug] = b;
     }
