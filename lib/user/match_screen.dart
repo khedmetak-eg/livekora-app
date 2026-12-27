@@ -35,7 +35,7 @@ class MatchScreen extends StatelessWidget {
               child: Column(
                 children: [
                   Text(
-                    '${arDate(match.date)} · ${match.played ? 'انتهت' : timeLabel(match.time)}',
+                    '${arDate(match.date)} · ${match.played ? 'انتهت' : arTime(match.time)}',
                     style: Brand.t(12, color: Brand.muted),
                   ),
                   const SizedBox(height: 14),
@@ -45,7 +45,7 @@ class MatchScreen extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                         child: Text(
-                          match.played ? match.scoreLine : timeLabel(match.time),
+                          match.played ? match.scoreLine : arTime(match.time),
                           style: Brand.t(26, weight: FontWeight.w800),
                         ),
                       ),
