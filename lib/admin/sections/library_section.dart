@@ -318,8 +318,8 @@ class _LibrarySectionState extends State<LibrarySection> {
                   const SizedBox(height: 2),
                   Text(
                     rule == null
-                        ? '${m.league} · ${m.time} — مفيش قاعدة بتنطبق'
-                        : '${m.league} · ${m.time} — ${rule.channel} (${rule.leagueLabel})',
+                        ? '${m.league} · ${arTime(m.time)} — مفيش قاعدة بتنطبق'
+                        : '${m.league} · ${arTime(m.time)} — ${rule.channel} (${rule.leagueLabel})',
                     style: Brand.t(11, color: rule == null ? Brand.amber : Brand.green),
                   ),
                 ],
