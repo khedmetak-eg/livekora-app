@@ -34,7 +34,7 @@ class Monogram extends StatelessWidget {
   }
 }
 
-/// شعار النادي الحقيقي من أصول الموقع، والدايرة بالحرف لو الصورة فشلت.
+/// شعار النادي الحقيقي من صور الموقع المضمّنة في التطبيق، والدايرة بالحرف لو مش موجود.
 class Crest extends StatelessWidget {
   const Crest({super.key, required this.url, required this.name, this.size = 30});
 
@@ -42,23 +42,28 @@ class Crest extends StatelessWidget {
   final String name;
   final double size;
 
+  /// اسم ملف الشعار من آخر جزء في الرابط، مثال: .../crests/arsenal.png -> arsenal
+  static String slugOf(String url) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return '';
+    final last = trimmed.split('/').last.trim();
+    if (last.isEmpty) return '';
+    return last.endsWith('.png') ? last.substring(0, last.length - 4) : last;
+  }
+
   @override
   Widget build(BuildContext context) {
     final fallback = Monogram(name, size: size);
-    if (url.trim().isEmpty) return fallback;
+    final slug = slugOf(url);
+    if (slug.isEmpty) return fallback;
     return SizedBox(
       width: size,
       height: size,
-      child: Image.network(
-        url,
+      child: Image.asset(
+        'assets/crests/$slug.png',
         fit: BoxFit.contain,
         filterQuality: FilterQuality.medium,
-        gaplessPlayback: true,
         errorBuilder: (_, __, ___) => fallback,
-        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-          if (wasSynchronouslyLoaded || frame != null) return child;
-          return fallback;
-        },
       ),
     );
   }
