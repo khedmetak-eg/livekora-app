@@ -87,11 +87,22 @@ class StatusChip extends StatelessWidget {
 
 /// كارت مباراة واحد — نفس معلومة الموقع: الدوري، الفريقين، الوقت أو النتيجة.
 class MatchCard extends StatelessWidget {
-  const MatchCard({super.key, required this.match, this.onTap, this.channel});
+  const MatchCard({
+    super.key,
+    required this.match,
+    this.onTap,
+    this.watchChannel,
+    this.watchUrl,
+  });
 
   final MatchItem match;
   final VoidCallback? onTap;
-  final String? channel;
+
+  /// اسم القناة اللي المباراة هتتذاع عليها (من جدول الروابط في الموقع).
+  final String? watchChannel;
+
+  /// رابط المشاهدة الرسمي بعد حل الاسم من مكتبة القنوات.
+  final String? watchUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -175,16 +186,37 @@ class MatchCard extends StatelessWidget {
                   ),
                 ],
               ),
-              if (channel != null && channel!.isNotEmpty) ...[
-                const SizedBox(height: 8),
+              const SizedBox(height: 8),
+              if (watchChannel != null && watchChannel!.isNotEmpty)
                 Row(
                   children: [
-                    Icon(Icons.play_circle_outline, size: 16, color: Brand.green),
+                    Icon(
+                      watchUrl == null ? Icons.tv_outlined : Icons.play_circle_outline,
+                      size: 16,
+                      color: Brand.green,
+                    ),
                     const SizedBox(width: 5),
-                    Text(channel!, style: Brand.t(12, weight: FontWeight.w600, color: Brand.green)),
+                    Expanded(
+                      child: Text(
+                        'شاهد على $watchChannel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Brand.t(12, weight: FontWeight.w700, color: Brand.green),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    const Icon(Icons.schedule, size: 15, color: Brand.amber),
+                    const SizedBox(width: 5),
+                    Text(
+                      'سيتم الإعلان عن القناة',
+                      style: Brand.t(11.5, weight: FontWeight.w600, color: Brand.amber),
+                    ),
                   ],
                 ),
-              ],
             ],
           ),
         ),
