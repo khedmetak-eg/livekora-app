@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../core/brand.dart';
 import '../core/models.dart';
 import '../core/remote.dart';
-import '../core/store.dart';
 import 'admin_api.dart';
 import 'sections/library_section.dart';
 import 'sections/matches_section.dart';
@@ -26,8 +25,6 @@ class _AdminHomeState extends State<AdminHome> {
   AppData? _data;
   bool _loadingData = true;
   String? _dataError;
-
-  final LocalStore _store = LocalStore();
 
   @override
   void initState() {
@@ -96,7 +93,7 @@ class _AdminHomeState extends State<AdminHome> {
               index: _tab,
               children: [
                 MatchesSection(api: widget.api, data: _data),
-                LibrarySection(api: widget.api, data: _data, store: _store),
+                LibrarySection(api: widget.api, data: _data),
                 NewsSection(api: widget.api, generated: _data?.news ?? const []),
                 SettingsSection(api: widget.api),
               ],
