@@ -151,7 +151,7 @@ class MatchCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(9),
                     ),
                     child: Text(
-                      match.played ? match.scoreLine : timeLabel(match.time),
+                      match.played ? match.scoreLine : arTime(match.time),
                       style: Brand.t(14, weight: FontWeight.w800),
                     ),
                   ),
