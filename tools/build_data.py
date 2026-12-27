@@ -111,6 +111,7 @@ def parse_standings(html: str) -> list[dict]:
             pts = 0
         rows.append({
             "pos": int(pos.group(1)) if pos else len(rows) + 1,
+            "name_en": clean(team),
             "team": clean(name.group(1)) if name else clean(team),
             "team_slug": slug.group(1) if slug else "",
             "zone": (zone or "").replace("zone-", ""),
@@ -125,6 +126,17 @@ def parse_standings(html: str) -> list[dict]:
             "form": "".join(x.upper() for x in form),
         })
     return rows
+
+
+def slugify(name: str) -> str:
+    s = name.lower().strip()
+    s = s.replace("'", "").replace("\u2019", "").replace(".", "")
+    s = re.sub(r"[^a-z0-9]+", "-", s)
+    return s.strip("-")
+
+
+def crest_url(slug: str) -> str:
+    return f"{BASE}/assets/crests/{slug}.png" if slug else ""
 
 
 def parse_news(html: str) -> list[dict]:
@@ -262,6 +274,21 @@ def main() -> int:
             "teams": clean(teams.group(1)) if teams else "",
             "watch": clean(watch.group(1)) if watch else "",
         })
+
+    # خريطة الاسم الإنجليزي → سلَغ الفريق، من جداول الدوريات (156 فريقاً)
+    name_to_slug: dict[str, str] = {}
+    for l in leagues:
+        for row in l["table"]:
+            name_en = row.get("name_en") or ""
+            if name_en and row.get("team_slug"):
+                name_to_slug[name_en] = row["team_slug"]
+            row["crest"] = crest_url(row.get("team_slug", ""))
+
+    for m in list(seen.values()) + today + yesterday + tomorrow:
+        home_slug = name_to_slug.get(m.get("home", "")) or slugify(m.get("home", ""))
+        away_slug = name_to_slug.get(m.get("away", "")) or slugify(m.get("away", ""))
+        m["home_crest"] = crest_url(home_slug)
+        m["away_crest"] = crest_url(away_slug)
 
     recent = [c for c in sorted(seen.values(), key=lambda x: (x["date"], x["time"]), reverse=True) if c["hg"] is not None][:40]
 
