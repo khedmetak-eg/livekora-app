@@ -36,7 +36,9 @@ jobs:
       - run: flutter pub get
 
       - name: نسخة الويب (تطبيق المستخدم)
-        run: flutter build web --release --base-href /livekora-app/
+        run: |
+          flutter build web --release --base-href /livekora-app/
+          rm -rf build/web-user && mv build/web build/web-user
 
       - name: نسخة الويب (الأدمن)
         run: |
@@ -46,7 +48,7 @@ jobs:
       - name: تجهيز مجلد النشر
         run: |
           mkdir -p public
-          cp -r build/web/. public/
+          cp -r build/web-user/. public/
           cp -r build/web-admin public/admin
           cp data/data.json public/data.json
           ls -la public | head
