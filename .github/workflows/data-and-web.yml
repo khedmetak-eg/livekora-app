@@ -1,0 +1,62 @@
+name: بيانات الموقع ونسخة الويب
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-data
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: بناء data.json من الموقع
+        run: python3 tools/build_data.py
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: نسخة الويب (تطبيق المستخدم)
+        run: flutter build web --release --base-href /livekora-app/
+
+      - name: نسخة الويب (الأدمن)
+        run: |
+          flutter build web --release --base-href /livekora-app/admin/ --target lib/admin/admin_main.dart
+          rm -rf build/web-admin && mv build/web build/web-admin
+
+      - name: تجهيز مجلد النشر
+        run: |
+          mkdir -p public
+          cp -r build/web/. public/
+          cp -r build/web-admin public/admin
+          cp data/data.json public/data.json
+          ls -la public | head
+
+      - name: نشر على gh-pages
+        run: |
+          cd public
+          git init -q -b gh-pages .
+          git config user.name "LiveKora"
+          git config user.email "agent@instinct.com"
+          git add -A
+          git commit -q -m "data + web $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages
