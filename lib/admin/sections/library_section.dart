@@ -3,59 +3,26 @@ import 'package:flutter/material.dart';
 import '../../core/brand.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
-import '../../core/store.dart';
 import '../admin_api.dart';
 
-/// مكتبة الروابط: القناة والرابط مرة واحدة، وقاعدة تقول لمين تروح.
-/// أول قاعدة تنطبق هي اللي بتكسب — نفس منطق مكتبة الأدمن على الموقع.
+/// مكتبة الروابط: القناة والرابط مرة واحدة على السيرفر (جدول library)،
+/// وقاعدة تقول لمين تروح. أول قاعدة تنطبق هي اللي بتكسب — نفس منطق الموقع.
 class LibrarySection extends StatefulWidget {
-  const LibrarySection({super.key, required this.api, required this.data, required this.store});
+  const LibrarySection({super.key, required this.api, required this.data});
 
   final AdminApi api;
   final AppData? data;
-  final LocalStore store;
 
   @override
   State<LibrarySection> createState() => _LibrarySectionState();
 }
 
-class _Rule {
-  _Rule({required this.id, required this.channel, required this.url, this.league = '', this.from = '', this.to = ''});
-
-  final String id;
-  final String channel;
-  final String url;
-  final String league;
-  final String from;
-  final String to;
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'channel': channel,
-        'url': url,
-        'league': league,
-        'from': from,
-        'to': to,
-      };
-
-  factory _Rule.fromJson(Map<String, dynamic> j) => _Rule(
-        id: '${j['id'] ?? DateTime.now().microsecondsSinceEpoch}',
-        channel: '${j['channel'] ?? ''}',
-        url: '${j['url'] ?? ''}',
-        league: '${j['league'] ?? ''}',
-        from: '${j['from'] ?? ''}',
-        to: '${j['to'] ?? ''}',
-      );
-
-  String get leagueLabel => league.isEmpty ? 'كل الدوريات' : league;
-  String get window => (from.isEmpty && to.isEmpty) ? '' : 'من $from إلى $to';
-}
-
 class _LibrarySectionState extends State<LibrarySection> {
-  List<_Rule> _rules = [];
+  List<Map<String, dynamic>> _rules = const [];
+  bool _loading = true;
   bool _busy = false;
-  bool _loaded = false;
   String? _message;
+  String? _error;
 
   @override
   void initState() {
@@ -64,16 +31,24 @@ class _LibrarySectionState extends State<LibrarySection> {
   }
 
   Future<void> _load() async {
-    final raw = await widget.store.readRules();
-    if (!mounted) return;
     setState(() {
-      _rules = raw.map(_Rule.fromJson).toList();
-      _loaded = true;
+      _loading = true;
+      _error = null;
     });
-  }
-
-  Future<void> _save() async {
-    await widget.store.writeRules(_rules.map((e) => e.toJson()).toList());
+    try {
+      final rows = await widget.api.libraryRows();
+      if (!mounted) return;
+      setState(() {
+        _rules = rows;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'مش قادر أقرأ المكتبة: $e';
+        _loading = false;
+      });
+    }
   }
 
   List<MatchItem> get _upcoming {
@@ -85,16 +60,21 @@ class _LibrarySectionState extends State<LibrarySection> {
         if (!all.any((x) => x.slug == m.slug)) all.add(m);
       }
     }
-    all.sort((a, b) => '${a.date} ${a.time}'.compareTo('${b.date} ${b.time}'));
+    all.sort((a, b) => '${a.date} ${hhmm(a.time)}'.compareTo('${b.date} ${hhmm(b.time)}'));
     return all.take(40).toList();
   }
 
-  _Rule? _ruleFor(MatchItem m) {
+  String _str(Map<String, dynamic> row, String key) => '${row[key] ?? ''}'.trim();
+
+  Map<String, dynamic>? _ruleFor(MatchItem m) {
     for (final r in _rules) {
-      if (r.league.isNotEmpty && r.league != m.leagueSlug) continue;
-      if (r.from.isNotEmpty && r.to.isNotEmpty) {
-        final t = m.time.isEmpty ? '00:00' : m.time;
-        if (t.compareTo(r.from) < 0 || t.compareTo(r.to) > 0) continue;
+      final league = _str(r, 'league');
+      if (league.isNotEmpty && league != m.leagueSlug) continue;
+      final from = hhmm(_str(r, 'from_time'));
+      final to = hhmm(_str(r, 'to_time'));
+      if (from.isNotEmpty && to.isNotEmpty) {
+        final t = hhmm(m.time);
+        if (t.isEmpty || t.compareTo(from) < 0 || t.compareTo(to) > 0) continue;
       }
       return r;
     }
@@ -104,14 +84,13 @@ class _LibrarySectionState extends State<LibrarySection> {
   Future<void> _addRule() async {
     final channel = TextEditingController();
     final url = TextEditingController();
-    String league = '';
     final from = TextEditingController();
     final to = TextEditingController();
+    String league = '';
     String? problem;
-
     final leagues = widget.data?.leagues ?? const <LeagueData>[];
 
-    final ok = await showDialog<bool>(
+    await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
@@ -123,7 +102,7 @@ class _LibrarySectionState extends State<LibrarySection> {
               children: [
                 TextField(
                   controller: channel,
-                  decoration: const InputDecoration(labelText: 'اسم القناة (beIN Sports 1)'),
+                  decoration: const InputDecoration(labelText: 'اسم القناة (beIN SPORTS 1)'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -172,7 +151,7 @@ class _LibrarySectionState extends State<LibrarySection> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 final link = safeUrl(url.text);
                 if (channel.text.trim().isEmpty) {
                   setLocal(() => problem = 'اكتب اسم القناة.');
@@ -182,18 +161,18 @@ class _LibrarySectionState extends State<LibrarySection> {
                   setLocal(() => problem = 'الرابط لازم يبدأ بـ http أو https.');
                   return;
                 }
-                Navigator.pop(ctx, true);
-                setState(() {
-                  _rules.add(_Rule(
-                    id: DateTime.now().microsecondsSinceEpoch.toString(),
-                    channel: channel.text.trim(),
+                try {
+                  await widget.api.addLibraryChannel(
+                    channel: channel.text,
                     url: link,
                     league: league,
-                    from: from.text.trim(),
-                    to: to.text.trim(),
-                  ));
-                });
-                _save();
+                    from: from.text,
+                    to: to.text,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                } catch (e) {
+                  setLocal(() => problem = 'مش قادر أضيف: $e');
+                }
               },
               child: const Text('إضافة'),
             ),
@@ -201,7 +180,7 @@ class _LibrarySectionState extends State<LibrarySection> {
         ),
       ),
     );
-    if (ok == true) setState(() {});
+    await _load();
   }
 
   Future<void> _publish() async {
@@ -214,8 +193,11 @@ class _LibrarySectionState extends State<LibrarySection> {
     for (final m in _upcoming) {
       final rule = _ruleFor(m);
       if (rule == null) continue;
+      final channel = _str(rule, 'channel');
+      final url = safeUrl(_str(rule, 'url')) ?? '';
+      if (channel.isEmpty || url.isEmpty) continue;
       try {
-        await widget.api.setBroadcast(m.slug, rule.channel, rule.url);
+        await widget.api.setBroadcast(m.slug, channel, url);
         done++;
       } catch (_) {
         failed++;
@@ -232,101 +214,112 @@ class _LibrarySectionState extends State<LibrarySection> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_loaded) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const Center(child: CircularProgressIndicator());
     final upcoming = _upcoming;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
-      children: [
-        Text(
-          'حط القناة والرابط مرة واحدة، وحدد لمين تنطبق. أول قاعدة تنطبق هي اللي بتكسب، والتوزيع بيتحفظ على السيرفر لما تدوس نشر.',
-          style: Brand.t(12, color: Brand.muted, height: 1.7),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: _busy ? null : _publish,
-                icon: _busy
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Icon(Icons.publish, size: 18),
-                label: const Text('نشر الروابط على الموقع'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-              onPressed: _addRule,
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('قناة'),
-            ),
-          ],
-        ),
-        if (_message != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(_message!, style: Brand.t(12, color: Brand.green)),
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
+        children: [
+          Text(
+            'حط القناة والرابط مرة واحدة، وحدد لمين تنطبق. أول قاعدة تنطبق هي اللي بتكسب، والتوزيع بيتحفظ على السيرفر لما تدوس نشر.',
+            style: Brand.t(12, color: Brand.muted, height: 1.7),
           ),
-        const SizedBox(height: 14),
-        Text('القواعد', style: Brand.t(15, weight: FontWeight.w800)),
-        const SizedBox(height: 6),
-        if (_rules.isEmpty)
-          Text('مفيش قواعد لسه. ضيف قناة وحدد دوري أو سيبها لكل الدوريات.',
-              style: Brand.t(12.5, color: Brand.muted)),
-        for (final r in _rules)
-          Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              title: Text(r.channel, style: Brand.t(14, weight: FontWeight.w700)),
-              subtitle: Text(
-                '${r.leagueLabel}${r.window.isEmpty ? '' : ' · ${r.window}'}\n${r.url}',
-                style: Brand.t(11.5, color: Brand.muted),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                  onPressed: _busy ? null : _publish,
+                  icon: _busy
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.publish, size: 18),
+                  label: const Text('نشر الروابط على الموقع'),
+                ),
               ),
-              isThreeLine: true,
-              trailing: IconButton(
-                icon: const Icon(Icons.delete_outline, size: 20),
-                onPressed: () {
-                  setState(() => _rules.remove(r));
-                  _save();
-                },
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: _addRule,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('قناة'),
+              ),
+            ],
+          ),
+          if (_message != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_message!, style: Brand.t(12, color: Brand.green)),
+            ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_error!, style: Brand.t(12, color: Brand.live)),
+            ),
+          const SizedBox(height: 14),
+          Text('القنوات (${_rules.length})', style: Brand.t(15, weight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          if (_rules.isEmpty)
+            Text('مفيش قنوات لسه. ضيف قناة وحدد دوري أو سيبها لكل الدوريات.',
+                style: Brand.t(12.5, color: Brand.muted)),
+          for (final r in _rules)
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                title: Text(_str(r, 'channel'), style: Brand.t(14, weight: FontWeight.w700)),
+                subtitle: Text(
+                  '${_str(r, 'league').isEmpty ? 'كل الدوريات' : _str(r, 'league')}'
+                  '${_str(r, 'from_time').isEmpty ? '' : ' · من ${_str(r, 'from_time')} إلى ${_str(r, 'to_time')}'}\n${_str(r, 'url')}',
+                  style: Brand.t(11.5, color: Brand.muted),
+                ),
+                isThreeLine: true,
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                  onPressed: () async {
+                    final id = _str(r, 'id');
+                    if (id.isEmpty) return;
+                    await widget.api.deleteLibraryChannel(id);
+                    await _load();
+                  },
+                ),
               ),
             ),
-          ),
-        const SizedBox(height: 14),
-        Text('التوزيع المتوقع', style: Brand.t(15, weight: FontWeight.w800)),
-        const SizedBox(height: 4),
-        Text('كل مباراة هتاخد إيه وليه — راجعه قبل النشر.',
-            style: Brand.t(11.5, color: Brand.muted)),
-        const SizedBox(height: 8),
-        for (final m in upcoming)
-          Builder(builder: (context) {
-            final rule = _ruleFor(m);
-            return Container(
-              margin: const EdgeInsets.only(bottom: 6),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: Theme.of(context).cardTheme.color,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Theme.of(context).dividerTheme.color ?? Brand.line),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${m.homeAr} × ${m.awayAr}',
-                      style: Brand.t(13, weight: FontWeight.w600)),
-                  const SizedBox(height: 2),
-                  Text(
-                    rule == null
-                        ? '${m.league} · ${arTime(m.time)} — مفيش قاعدة بتنطبق'
-                        : '${m.league} · ${arTime(m.time)} — ${rule.channel} (${rule.leagueLabel})',
-                    style: Brand.t(11, color: rule == null ? Brand.amber : Brand.green),
-                  ),
-                ],
-              ),
-            );
-          }),
-      ],
+          const SizedBox(height: 14),
+          Text('التوزيع المتوقع', style: Brand.t(15, weight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text('كل مباراة هتاخد إيه وليه — راجعه قبل النشر.',
+              style: Brand.t(11.5, color: Brand.muted)),
+          const SizedBox(height: 8),
+          for (final m in upcoming)
+            Builder(builder: (context) {
+              final rule = _ruleFor(m);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardTheme.color,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Theme.of(context).dividerTheme.color ?? Brand.line),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${m.homeAr} × ${m.awayAr}',
+                        style: Brand.t(13, weight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(
+                      rule == null
+                          ? '${m.league} · ${arTime(m.time)} — سيتم الإعلان عن القناة'
+                          : '${m.league} · ${arTime(m.time)} — شاهد على ${_str(rule, 'channel')}',
+                      style: Brand.t(11, color: rule == null ? Brand.amber : Brand.green),
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
     );
   }
 }
