@@ -159,7 +159,7 @@ class _MatchesSectionState extends State<MatchesSection> {
               child: Text(_error!, style: Brand.t(12, color: Brand.live)),
             ),
           Text(
-            'الرابط اللي بيتحفظ هنا هو اللي الموقع والتطبيق بيعرضوه. مباراة من غير رابط بتظهر بـ«سيتم الإعلان عن القناة».',
+            'الرابط اللي بيتحفظ هنا هو اللي الموقع والتطبيق بيعرضوه. مباراة من غير رابط بتظهر بـ«سيتم الإعلان عن القناة». (${_links.length} رابط محفوظ)',
             style: Brand.t(12, color: Brand.muted, height: 1.7),
           ),
           const SizedBox(height: 10),
