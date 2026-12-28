@@ -4,7 +4,7 @@ import '../core/brand.dart';
 import '../core/models.dart';
 
 /// ملعب فريق واحد: الأساسيين في مراكزهم، وكل لاعب صورة في دايرة (أو رقمه لو
-/// مفيش صورة)، ورقمه على شارة فوق الدايرة، واسمه العائلي تحتها.
+/// مفيش صورة)، واسمه العائلي تحتها، ورقمه على شارة فوق الدايرة لما الصورة ترسم.
 ///
 /// الإحداثيات من الموقع: x من 0 عند مرمى الفريق نفسه لـ 1 عند مرمى الخصم،
 /// وy عرض الملعب من 0 لـ 1. الفريق بيتحط وهو بيهجم لفوق.
@@ -78,14 +78,26 @@ class TeamPitch extends StatelessWidget {
   }
 }
 
-/// اللاعب على الملعب: دايرة الصورة، شارة الرقم فوق، والاسم تحت.
-class _PlayerChip extends StatelessWidget {
+/// اللاعب على الملعب: صورة في دايرة ورقمه على شارة فوقها، والاسم تحتها.
+///
+/// الرقم بيظهر مرة واحدة بس: على الشارة لما الصورة ترسم، وجوه الدايرة لو
+/// مفيش صورة أو الصورة مجابتش. مفيش وجه بديل ولا صورة مخترعة.
+class _PlayerChip extends StatefulWidget {
   const _PlayerChip({required this.player});
 
   final LineupPlayer player;
 
   @override
+  State<_PlayerChip> createState() => _PlayerChipState();
+}
+
+class _PlayerChipState extends State<_PlayerChip> {
+  static const _size = 38.0;
+  bool _photoReady = false;
+
+  @override
   Widget build(BuildContext context) {
+    final player = widget.player;
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -93,23 +105,24 @@ class _PlayerChip extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             _disc(),
-            Positioned(
-              top: -3,
-              right: 8,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                decoration: BoxDecoration(
-                  color: Brand.greenDark,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: Colors.white, width: 1),
-                ),
-                child: Text(
-                  player.shirt,
-                  textDirection: TextDirection.ltr,
-                  style: Brand.t(9.5, weight: FontWeight.w800, color: Colors.white, height: 1.1),
+            if (_photoReady)
+              Positioned(
+                top: -3,
+                right: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: Brand.greenDark,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.white, width: 1),
+                  ),
+                  child: Text(
+                    player.shirt,
+                    textDirection: TextDirection.ltr,
+                    style: Brand.t(9.5, weight: FontWeight.w800, color: Colors.white, height: 1.1),
+                  ),
                 ),
               ),
-            ),
           ],
         ),
         const SizedBox(height: 3),
@@ -132,27 +145,41 @@ class _PlayerChip extends StatelessWidget {
     );
   }
 
-  /// صورة اللاعب لو موجودة، وإلا دايرة برقمه. مفيش صورة بديلة ولا وجه مخترع.
+  /// صورة اللاعب لو موجودة ورسمت، وإلا دايرة برقمه.
   Widget _disc() {
-    const size = 38.0;
-    if (player.photo.isEmpty) return _numberDisc(size);
+    final photo = widget.player.photo;
+    if (photo.isEmpty) return _numberDisc();
     return ClipOval(
       child: Image.network(
-        player.photo,
-        width: size,
-        height: size,
+        photo,
+        width: _size,
+        height: _size,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _numberDisc(size),
-        loadingBuilder: (context, child, progress) =>
-            progress == null ? child : _numberDisc(size),
+        frameBuilder: (context, child, frame, wasSync) {
+          if (frame == null) return _numberDisc();
+          _markReady(true);
+          return child;
+        },
+        errorBuilder: (_, __, ___) {
+          _markReady(false);
+          return _numberDisc();
+        },
       ),
     );
   }
 
-  Widget _numberDisc(double size) {
+  /// حالة الصورة بتتغير بعد الرسم، فبنأجل setState للفريم اللي بعده.
+  void _markReady(bool ready) {
+    if (_photoReady == ready) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _photoReady != ready) setState(() => _photoReady = ready);
+    });
+  }
+
+  Widget _numberDisc() {
     return Container(
-      width: size,
-      height: size,
+      width: _size,
+      height: _size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: Colors.white,
@@ -160,7 +187,7 @@ class _PlayerChip extends StatelessWidget {
         border: Border.all(color: Brand.green, width: 1.4),
       ),
       child: Text(
-        player.shirt,
+        widget.player.shirt,
         textDirection: TextDirection.ltr,
         style: Brand.t(13, weight: FontWeight.w800, color: Brand.greenDark, height: 1),
       ),

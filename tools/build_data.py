@@ -273,6 +273,25 @@ def lineups() -> dict[str, dict]:
     return out
 
 
+def _image_url(raw) -> str:
+    """رابط صورة اللاعب كامل، حتى لو الموقع بعته نسبي.
+
+    الصورة ممكن تيجي من نفس أصل الموقع (/livekora-app/players/...) أو من
+    مصدر تاني. Flutter web بيرسم الصور بس لما تكون من نفس الأصل، فبنكمل
+    النسبي على أصل الموقع قبل ما يوصل للتطبيق.
+    """
+    u = str(raw or "").strip()
+    if not u:
+        return ""
+    if u.startswith("//"):
+        return "https:" + u
+    if u.startswith("/"):
+        return "https://khedmetak-eg.github.io" + u
+    if u.startswith(("http://", "https://")):
+        return u
+    return "https://khedmetak-eg.github.io/" + u.lstrip("./")
+
+
 def _lineup_player(raw) -> dict:
     """لاعب واحد: الاسم زي ما وصل، رقم القميص، الكابتن، وإحداثيات الملعب.
 
@@ -293,7 +312,7 @@ def _lineup_player(raw) -> dict:
         "name": str(raw.get("name") or "").strip(),
         "shirt": "" if raw.get("shirt") in (None, "") else str(raw.get("shirt")).strip(),
         "captain": raw.get("captain") is True,
-        "image": str(raw.get("image_url") or raw.get("photo") or "").strip(),
+        "image": _image_url(raw.get("image_url") or raw.get("photo")),
         "x": round(float(x), 3) if on_pitch else None,
         "y": round(float(y), 3) if on_pitch else None,
     }
