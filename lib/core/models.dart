@@ -6,6 +6,12 @@ int? _i(dynamic v) => v is int ? v : (v is num ? v.toInt() : int.tryParse('${v ?
 
 String _s(dynamic v) => v == null ? '' : '$v';
 
+double? _d(dynamic v) {
+  if (v == null) return null;
+  if (v is num) return v.toDouble();
+  return double.tryParse('$v');
+}
+
 /// الشعار في التطبيق بيتقري من assets/crests/<slug>.png، فمحتاجين اسم الملف بس.
 /// البيانات بتبعت السلَغ (أقصر) أو الرابط الكامل، والاتنين بيشتغلوا.
 String _crestOf(dynamic url, dynamic slug) {
@@ -305,16 +311,31 @@ class SiteSettings {
 
 /// لاعب في التشكيل: الاسم زي ما وصل من المصدر (لاتيني)، ورقم القميص.
 class LineupPlayer {
-  LineupPlayer({required this.name, required this.shirt, required this.captain});
+  LineupPlayer({
+    required this.name,
+    required this.shirt,
+    required this.captain,
+    this.x,
+    this.y,
+  });
 
   final String name;
   final String shirt;
   final bool captain;
 
+  /// إحداثيات الملعب للأساسي: x من 0 عند مرمى فريقه لـ 1 عند مرمى الخصم،
+  /// وy عرض الملعب من 0 لـ 1. البدلاء بيوصلوا من غير إحداثيات.
+  final double? x;
+  final double? y;
+
+  bool get hasSpot => x != null && y != null;
+
   factory LineupPlayer.fromJson(Map<String, dynamic> j) => LineupPlayer(
         name: _s(j['name']),
         shirt: _s(j['shirt']),
         captain: j['captain'] == true,
+        x: _d(j['x']),
+        y: _d(j['y']),
       );
 }
 
@@ -339,6 +360,10 @@ class LineupSide {
 
   bool get predicted => !confirmed;
   bool get isEmpty => starters.isEmpty && subs.isEmpty;
+
+  /// الرسم على الملعب يحتاج إحداثيات لكل أساسي. أي أساسي من غير إحداثيات =
+  /// مفيش رسم، ونعرض القايمة بدالها.
+  bool get hasPitch => starters.length >= 7 && starters.every((p) => p.hasSpot);
 
   factory LineupSide.fromJson(Map<String, dynamic> j) {
     List<LineupPlayer> players(String key) => ((j[key] as List?) ?? const [])

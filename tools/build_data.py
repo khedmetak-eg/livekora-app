@@ -274,13 +274,27 @@ def lineups() -> dict[str, dict]:
 
 
 def _lineup_player(raw) -> dict:
-    """لاعب واحد: الاسم زي ما وصل، رقم القميص، وشريط الكابتن."""
+    """لاعب واحد: الاسم زي ما وصل، رقم القميص، الكابتن، وإحداثيات الملعب.
+
+    الإحداثيات بتيجي من الموقع لكل أساسي: x من 0 عند مرمى فريقه لـ 1 عند
+    مرمى الخصم، وy من 0 لـ 1 عرض الملعب. البدلاء بيوصلوا 0/0، وده مش مركز
+    على الملعب، فبنخزنه فاضي عشان الرسم يقع على القايمة بدل ما يرسم غلط.
+    """
     if not isinstance(raw, dict):
         return {"name": "", "shirt": "", "captain": False}
+    x, y = raw.get("x"), raw.get("y")
+    on_pitch = False
+    try:
+        xf, yf = float(x), float(y)
+        on_pitch = not (abs(xf) < 1e-6 and abs(yf) < 1e-6)
+    except (TypeError, ValueError):
+        on_pitch = False
     return {
         "name": str(raw.get("name") or "").strip(),
         "shirt": "" if raw.get("shirt") in (None, "") else str(raw.get("shirt")).strip(),
         "captain": raw.get("captain") is True,
+        "x": round(float(x), 3) if on_pitch else None,
+        "y": round(float(y), 3) if on_pitch else None,
     }
 
 

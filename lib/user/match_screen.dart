@@ -5,6 +5,7 @@ import '../core/brand.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
+import '../widgets/pitch.dart';
 
 class MatchScreen extends StatelessWidget {
   const MatchScreen({super.key, required this.slug, this.fallback});
@@ -147,7 +148,13 @@ class MatchScreen extends StatelessWidget {
   }
 
   /// التشكيل: الفريقين، الخطة، المدرب، الأساسيين بالقميص، والبدلاء.
+  ///
+  /// الأساسيين بيتارسموا على ملعب لما تبقى الإحداثيات موجودة لكل واحد فيهم؛
+  /// لو ناقصة، بنرجع للقايمة زي الأول بدل ما نرسم ملعب غلط.
   Widget _lineupCard(Lineup lineup, MatchItem match) {
+    final homeSpots = spotsFor(lineup.home);
+    final awaySpots = spotsFor(lineup.away);
+    final onPitch = homeSpots.isNotEmpty && awaySpots.isNotEmpty;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -161,10 +168,22 @@ class MatchScreen extends StatelessWidget {
                 Text('التشكيل', style: Brand.t(14, weight: FontWeight.w800)),
               ],
             ),
-            const SizedBox(height: 10),
-            _lineupSide(match.homeAr, lineup.home),
+            if (onPitch) ...[
+              const SizedBox(height: 10),
+              Text(match.awayAr, style: Brand.t(12, weight: FontWeight.w700, color: Brand.muted)),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: PitchLineup(home: homeSpots, away: awaySpots),
+              ),
+              const SizedBox(height: 6),
+              Text(match.homeAr, style: Brand.t(12, weight: FontWeight.w700, color: Brand.muted)),
+              const SizedBox(height: 14),
+            ] else
+              const SizedBox(height: 10),
+            _lineupSide(match.homeAr, lineup.home, showStarters: !onPitch),
             const SizedBox(height: 16),
-            _lineupSide(match.awayAr, lineup.away),
+            _lineupSide(match.awayAr, lineup.away, showStarters: !onPitch),
             const SizedBox(height: 12),
             Text(
               'تم سحب المصدر: PitchAPI',
@@ -176,7 +195,7 @@ class MatchScreen extends StatelessWidget {
     );
   }
 
-  Widget _lineupSide(String team, LineupSide side) {
+  Widget _lineupSide(String team, LineupSide side, {required bool showStarters}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -212,8 +231,10 @@ class MatchScreen extends StatelessWidget {
           const SizedBox(height: 4),
           Text('المدرب: ${side.coach}', style: Brand.t(11.5, color: Brand.muted, height: 1.6)),
         ],
-        const SizedBox(height: 6),
-        ...side.starters.map((p) => _playerRow(p)),
+        if (showStarters) ...[
+          const SizedBox(height: 6),
+          ...side.starters.map((p) => _playerRow(p)),
+        ],
         if (side.subs.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text('البدلاء', style: Brand.t(11.5, weight: FontWeight.w700, color: Brand.muted)),
