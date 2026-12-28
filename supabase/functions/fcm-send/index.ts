@@ -260,16 +260,20 @@ Deno.serve(async (req) => {
   function saShape(raw: string) {
     let parsed = false;
     let pk = "";
+    let email = "";
     try {
       const j = JSON.parse(raw);
       parsed = true;
       pk = String(j.private_key ?? "");
+      email = String(j.client_email ?? "");
     } catch (_) {
       parsed = false;
     }
     return {
       parsed,
-      len: raw.length,
+      size: raw.length < 2000 ? "small" : raw.length < 3000 ? "normal" : "large",
+      emailDomain: email.replace(/^[^@]*@/, "***@"),
+      emailMatchesProject: email.endsWith("@" + PROJECT_ID + ".iam.gserviceaccount.com"),
       hasBegin: pk.startsWith("-----BEGIN PRIVATE KEY-----"),
       hasEnd: pk.trimEnd().endsWith("-----END PRIVATE KEY-----"),
       literalBackslashN: raw.includes("\\n"),
