@@ -29,6 +29,17 @@ const PROJECT_ID = "livekora-46338";
 /// الشوطين والنهاية — مش ساعة.
 const LIVE = new Set(["IN_PLAY", "PAUSED", "EXTRA_TIME", "PENALTY_SHOOTOUT"]);
 
+/// أقصى عدد مباريات في اللفة الواحدة: 2 طلبات × 5 مباريات × 1440 دقيقة = 14,400
+/// في اليوم، جوّه حد الـ15,000.
+const MAX_PER_TICK = 5;
+const RUN_MS = 60000;
+
+function hash(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
 type Ev = Record<string, unknown>;
 
 function b64url(bytes: Uint8Array): string {
@@ -263,8 +274,10 @@ Deno.serve(async (req) => {
   let failed = 0;
   let unmapped = 0;
   let polled = 0;
+  const timings: Record<string, number> = {};
 
-  async function send(msg: Msg): Promise<void> {
+  async function send(msg: Msg, firstSeen: number): Promise<void> {
+    const started = Date.now();
     const push = await fetch(
       `https://fcm.googleapis.com/v1/projects/${PROJECT_ID}/messages:send`,
       {
@@ -282,6 +295,13 @@ Deno.serve(async (req) => {
     );
     if (push.ok) {
       sent++;
+      // الرقم اللي بنقيسه: من أول ما الدالة شافت الحدث لحد ما الطلب خرج.
+      const lag = started - firstSeen;
+      timings[msg.data.match] = lag;
+      console.log(JSON.stringify({
+        sent: msg.data.match, type: msg.data.type, minute: msg.data.minute,
+        firstSeen: new Date(firstSeen).toISOString(), sentAt: new Date(started).toISOString(), lagMs: lag,
+      }));
     } else {
       failed++;
       console.error(`fcm ${push.status}: ${(await push.text()).slice(0, 200)}`);
@@ -306,89 +326,117 @@ Deno.serve(async (req) => {
     return !!row?.length;
   }
 
-  for (const row of rows ?? []) {
-    const slug = String(row.slug ?? "");
-    const status = String(row.status ?? "").toUpperCase();
-    const entry = maps.get(slug);
-    if (!entry) {
-      unmapped++;
-      continue;
-    }
-    const scoreLine = row.home != null && row.away != null ? `${row.home}-${row.away}` : "";
-    const scoreAll = row.home != null && row.away != null
-      ? `${entry.home.name} ${row.home} - ${row.away} ${entry.away.name}`
-      : "";
+  // المباريات اللي ليها إشعار ممكن: بتحصل دلوقتي وليها ربط بالتوبيك.
+  const live = (rows ?? []).filter((r) => LIVE.has(String(r.status ?? "").toUpperCase()));
+  for (const r of rows ?? []) {
+    if (!maps.get(String(r.slug ?? ""))) unmapped++;
+  }
+  // أكتر من 5: ترتيب ثابت بيتلف مع كل دقيقة، فاللي استنى دقيقة بياخد دوره اللي بعدها.
+  const rotation = Math.floor(Date.now() / 60000) % Math.max(1, Math.ceil(live.length / MAX_PER_TICK));
+  const ordered = live
+    .map((r) => ({ r, h: hash(String(r.slug ?? "")) }))
+    .sort((a, b) => a.h - b.h)
+    .map((x) => x.r);
+  const selected = ordered.slice(rotation * MAX_PER_TICK, rotation * MAX_PER_TICK + MAX_PER_TICK);
+  const skippedByCap = ordered.length - selected.length;
 
-    // الأحداث: من المصدر نفسه، للمباريات اللي بتحصل دلوقتي بس.
-    if (LIVE.has(status)) {
-      polled++;
-      const detail = await pitch(`/matches/${entry.apiMatchId}/events`);
-      const list = ((detail ?? {}).events ?? []) as Ev[];
-      if (list.length) {
-        for (const e of list) {
-          const type = eventType(e);
-          const minute = minuteText(e);
-          const teamId = String(e.team_id ?? "");
-          const side = teamId && teamId === entry.apiHomeId
-            ? entry.home
-            : teamId && teamId === entry.apiAwayId
-            ? entry.away
-            : null;
-          if (!side) continue;
-          const evScore = e.score_home != null && e.score_away != null
-            ? `${e.score_home}-${e.score_away}`
-            : scoreLine;
-          const msg = message(type, side, minute, e, evScore, slug);
-          if (!msg) continue;
-          // مفتاح مستقر: نفس الحدث بنفس الدقيقة ونفس اللاعب، مهما اتقرا تاني.
-          const playerId = String(((e.player ?? {}) as Ev).id ?? "");
-          const onId = String(((e.sub_in_player ?? {}) as Ev).id ?? "");
-          const key = `${slug}:${type}:${minute}:${playerId}:${onId}`;
-          if (!(await claim(key))) continue;
-          await send(msg);
-        }
-      }
-    }
+  const dead = new Set<string>();
 
-    // الشوطين والنهاية من تغيّر الحالة، ومفتاحه السلَغ + الحالة.
-    if (status === "IN_PLAY") {
-      if (!(await seen(`${slug}:status:live`))) await claim(`${slug}:status:live`);
-      // الشوط التاني بس بعد ما نكون شفنا نهاية الأول.
-      if ((await seen(`${slug}:status:ht`)) && (await claim(`${slug}:status:2h`))) {
-        for (const side of [entry.home, entry.away]) {
-          await send({
-            title: "بداية الشوط الثاني",
-            body: scoreAll || side.name,
-            topic: `team_${side.slug}_2h`,
-            data: { match: slug, type: "status_2h", minute: "" },
-          });
+  async function tick(_isFirst: boolean): Promise<void> {
+    for (const row of selected) {
+      const slug = String(row.slug ?? "");
+      const status = String(row.status ?? "").toUpperCase();
+      const entry = maps.get(slug);
+      if (!entry || dead.has(slug)) continue;
+      const scoreLine = row.home != null && row.away != null ? `${row.home}-${row.away}` : "";
+      const scoreAll = row.home != null && row.away != null
+        ? `${entry.home.name} ${row.home} - ${row.away} ${entry.away.name}`
+        : "";
+
+      if (LIVE.has(status)) {
+        polled++;
+        const detail = await pitch(`/matches/${entry.apiMatchId}/events`);
+        if (!detail) {
+          dead.add(slug); // خطأ من المصدر: منكملش نضرب عليه في اللفة دي
+        } else {
+          const firstSeen = Date.now();
+          for (const e of ((detail.events ?? []) as Ev[])) {
+            const type = eventType(e);
+            const minute = minuteText(e);
+            const teamId = String(e.team_id ?? "");
+            const side = teamId && teamId === entry.apiHomeId
+              ? entry.home
+              : teamId && teamId === entry.apiAwayId
+              ? entry.away
+              : null;
+            if (!side) continue;
+            const evScore = e.score_home != null && e.score_away != null
+              ? `${e.score_home}-${e.score_away}`
+              : scoreLine;
+            const msg = message(type, side, minute, e, evScore, slug);
+            if (!msg) continue;
+            const playerId = String(((e.player ?? {}) as Ev).id ?? "");
+            const onId = String(((e.sub_in_player ?? {}) as Ev).id ?? "");
+            const key = `${slug}:${type}:${minute}:${playerId}:${onId}`;
+            if (!(await claim(key))) continue;
+            await send(msg, firstSeen);
+          }
         }
       }
-    } else if (status === "PAUSED") {
-      if (await claim(`${slug}:status:ht`)) {
-        for (const side of [entry.home, entry.away]) {
-          await send({
-            title: "نهاية الشوط الأول",
-            body: scoreAll || side.name,
-            topic: `team_${side.slug}_ht`,
-            data: { match: slug, type: "status_ht", minute: "" },
-          });
+
+      // الشوطين والنهاية من تغيّر الحالة، ومفتاحه السلَغ + الحالة.
+      if (status === "IN_PLAY") {
+        if (!(await seen(`${slug}:status:live`))) await claim(`${slug}:status:live`);
+        if ((await seen(`${slug}:status:ht`)) && (await claim(`${slug}:status:2h`))) {
+          const at = Date.now();
+          for (const side of [entry.home, entry.away]) {
+            await send({
+              title: "بداية الشوط الثاني",
+              body: scoreAll || side.name,
+              topic: `team_${side.slug}_2h`,
+              data: { match: slug, type: "status_2h", minute: "" },
+            }, at);
+          }
         }
-      }
-    } else if (status === "FINISHED") {
-      const wasLive = (await seen(`${slug}:status:live`)) || (await seen(`${slug}:status:ht`));
-      if (wasLive && (await claim(`${slug}:status:ft`))) {
-        for (const side of [entry.home, entry.away]) {
-          await send({
-            title: "نهاية المباراة",
-            body: scoreAll || side.name,
-            topic: `team_${side.slug}_ft`,
-            data: { match: slug, type: "status_ft", minute: "" },
-          });
+      } else if (status === "PAUSED") {
+        if (await claim(`${slug}:status:ht`)) {
+          const at = Date.now();
+          for (const side of [entry.home, entry.away]) {
+            await send({
+              title: "نهاية الشوط الأول",
+              body: scoreAll || side.name,
+              topic: `team_${side.slug}_ht`,
+              data: { match: slug, type: "status_ht", minute: "" },
+            }, at);
+          }
+        }
+      } else if (status === "FINISHED") {
+        const wasLive = (await seen(`${slug}:status:live`)) || (await seen(`${slug}:status:ht`));
+        if (wasLive && (await claim(`${slug}:status:ft`))) {
+          const at = Date.now();
+          for (const side of [entry.home, entry.away]) {
+            await send({
+              title: "نهاية المباراة",
+              body: scoreAll || side.name,
+              topic: `team_${side.slug}_ft`,
+              data: { match: slug, type: "status_ft", minute: "" },
+            }, at);
+          }
         }
       }
     }
   }
 
-  return Response.json({ ok: true, sent, failed, unmapped, polled });
+  // كل ما المباريات الحية أقل، بنقرا أسرع: مباراة أو اتنين كل 10 ثواني،
+  // تلاتة لخمسة كل 30، وأكتر من كده التوزيع بياخد دوره. التشغيلة بتخلص قبل
+  // الـ cron اللي بعدها.
+  const interval = selected.length <= 2 ? 10000 : 30000;
+  const deadline = Date.now() + RUN_MS - 5000;
+  await tick(true);
+  while (Date.now() + interval < deadline) {
+    await new Promise((r) => setTimeout(r, interval));
+    await tick(false);
+  }
+
+  return Response.json({ ok: true, sent, failed, unmapped, polled, skippedByCap, timings });
 });
