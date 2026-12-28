@@ -33,6 +33,9 @@ class MatchItem {
     this.awayCrest = '',
     this.homeSlug = '',
     this.awaySlug = '',
+    this.referee = '',
+    this.round = '',
+    this.venue = '',
   });
 
   final String slug;
@@ -51,6 +54,9 @@ class MatchItem {
   final String awayCrest;
   final String homeSlug;
   final String awaySlug;
+  final String referee;
+  final String round;
+  final String venue;
 
   bool get played => hg != null && ag != null;
   bool get isToday => status == 'today';
@@ -74,6 +80,9 @@ class MatchItem {
         awayCrest: _crestOf(j['away_crest'], j['away_slug']),
         homeSlug: _s(j['home_slug']),
         awaySlug: _s(j['away_slug']),
+        referee: _s(j['referee']),
+        round: _s(j['round']),
+        venue: _s(j['venue']),
       );
 }
 

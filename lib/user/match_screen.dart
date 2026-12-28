@@ -92,6 +92,22 @@ class MatchScreen extends StatelessWidget {
               ),
             ),
           ),
+          if (match.referee.isNotEmpty || match.round.isNotEmpty || match.venue.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (match.referee.isNotEmpty) _infoRow('الحكم', match.referee),
+                    if (match.round.isNotEmpty) _infoRow('الجولة', match.round),
+                    if (match.venue.isNotEmpty) _infoRow('الملعب', match.venue),
+                  ],
+                ),
+              ),
+            ),
+          ],
           if (match.summary.isNotEmpty) ...[
             const SizedBox(height: 12),
             Card(
@@ -112,6 +128,26 @@ class MatchScreen extends StatelessWidget {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// سطر معلومة واحدة: العنوان، وبعده القيمة. مفيش سطر من غير قيمة.
+  Widget _infoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 62,
+            child: Text(label, style: Brand.t(12.5, color: Brand.muted, height: 1.7)),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(value, style: Brand.t(13.5, weight: FontWeight.w700, height: 1.7)),
+          ),
         ],
       ),
     );

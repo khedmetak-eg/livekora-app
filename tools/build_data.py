@@ -219,6 +219,26 @@ def parse_standings(lg: dict) -> list[dict]:
     return rows
 
 
+_VENUES_CACHE: dict[str, str] | None = None
+
+
+def venues_map() -> dict[str, str]:
+    """ملعب كل نادي من ملف الموقع (ويكيداتا): club slug → الملعب."""
+    global _VENUES_CACHE
+    if _VENUES_CACHE is None:
+        data = fetch_json("/data/venues-wikidata.json") or {}
+        _VENUES_CACHE = {str(k): str(v) for k, v in (data.get("venues") or {}).items() if v}
+    return _VENUES_CACHE
+
+
+def match_detail(slug: str) -> dict:
+    """ملف المباراة على الموقع: الحكم، الجولة، الملعب، القناة."""
+    if not slug:
+        return {}
+    data = fetch_json(f"/data/matches/{slug}.json") or {}
+    return data if isinstance(data, dict) else {}
+
+
 def fixture_matches() -> list[dict]:
     """المباريات من ملف الموقع: النتائج القريبة والمباريات الجاية."""
     data = fetch_json("/data/fixtures.json") or {}
@@ -230,6 +250,11 @@ def fixture_matches() -> list[dict]:
             score = m.get("score") or {}
             hg, ag = score.get("home"), score.get("away")
             status = (m.get("status") or "").lower()
+            slug = m.get("slug") or ""
+            home_slug = home.get("slug") or slugify(home.get("name", ""))
+            detail = match_detail(slug)
+            matchday = detail.get("matchday")
+            venue = (detail.get("venue") or "").strip() or venues_map().get(home_slug, "")
             out.append({
                 "slug": m.get("slug") or "",
                 "date": m.get("date") or day.get("date") or "",
@@ -243,6 +268,11 @@ def fixture_matches() -> list[dict]:
                 "status": "done" if hg is not None else ("today" if status == "today" else "upcoming"),
                 "hg": hg,
                 "ag": ag,
+                # الحكم والجولة والملعب من ملف المباراة نفسه، والملعب بديل من ملف
+                # ملاعب الأندية لو ملف المباراة مفيهوش. مفيش قيمة = مفتاح فاضي.
+                "referee": (detail.get("referee") or "").strip(),
+                "round": "" if matchday in (None, "") else str(matchday),
+                "venue": venue,
             })
     return out
 
