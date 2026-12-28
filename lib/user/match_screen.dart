@@ -100,6 +100,14 @@ class MatchScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.info_outline, size: 18, color: Brand.green),
+                        const SizedBox(width: 6),
+                        Text('بيانات المباراة', style: Brand.t(14, weight: FontWeight.w800)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                     if (match.referee.isNotEmpty) _infoRow('الحكم', match.referee),
                     if (match.round.isNotEmpty) _infoRow('الجولة', match.round),
                     if (match.venue.isNotEmpty) _infoRow('الملعب', match.venue),
