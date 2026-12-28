@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app_scope.dart';
 import 'core/brand.dart';
 import 'core/config.dart';
+import 'core/push.dart';
 import 'core/remote.dart';
 import 'core/store.dart';
 import 'state/app_state.dart';
@@ -16,6 +17,9 @@ Future<void> main() async {
     url: AppConfig.supabaseUrl,
     publishableKey: AppConfig.supabaseKey,
   );
+  // إشعارات المباريات: فايربيز بيبدأ هنا، ولو مش مضبوط (نسخة الإدارة)
+  // التطبيق بيكمل عادي من غير إشعارات.
+  await PushService.instance.init();
   final store = LocalStore();
   final state = AppState(remote: Remote(Supabase.instance.client), store: store);
   runApp(LiveKoraApp(state: state));

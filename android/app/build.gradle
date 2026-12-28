@@ -5,6 +5,13 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+// فايربيز بيخص تطبيق المستخدم بس: google-services.json فيه eg.livekora.app.
+// نسخة الإدارة ليها باكدج تاني، فلو شغّلنا البلجن عليها البناء يفشل.
+def buildingAdmin = gradle.startParameter.taskNames.any { it.toLowerCase().contains("admin") }
+if (!buildingAdmin) {
+    apply plugin: "com.google.gms.google-services"
+}
+
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {

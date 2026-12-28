@@ -4,12 +4,14 @@ import '../core/brand.dart';
 import '../core/config.dart';
 import '../core/format.dart';
 import '../core/models.dart';
+import '../core/push.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 import '../widgets/day_bar.dart';
 import 'leagues_screen.dart';
 import 'match_screen.dart';
 import 'news_screen.dart';
+import 'notifications_screen.dart';
 
 class ShellScreen extends StatefulWidget {
   const ShellScreen({super.key});
@@ -20,6 +22,22 @@ class ShellScreen extends StatefulWidget {
 
 class _ShellScreenState extends State<ShellScreen> {
   int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // أول فتح: إذن الإشعارات مرة واحدة، وبعده اختيار الفريق. لو رفض الإذن
+    // مش بنسأل تاني ولا بنزن عليه في كل فتحة.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final push = PushService.instance;
+      if (await push.askedBefore()) return;
+      await push.askPermission();
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const NotificationsScreen(firstRun: true)),
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,6 +97,13 @@ class _HomeTabState extends State<HomeTab> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'الإشعارات',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+            ),
+            icon: const Icon(Icons.notifications_none),
+          ),
           IconButton(
             tooltip: 'تحديث',
             onPressed: state.refreshing ? null : state.refresh,
