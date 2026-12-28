@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
-
 import '../app_scope.dart';
 import '../core/brand.dart';
 import '../core/format.dart';
@@ -111,8 +109,6 @@ class _HomeTabState extends State<HomeTab> {
                 child: EmptyCard(text: 'مفيش بيانات على الجهاز لسه. اتأكد من النت واضغط تحديث.'),
               ),
             if (data != null) ...[
-              if (isToday && state.settings.liveEnabled && data.live.isNotEmpty)
-                _liveSection(context, state, data.live),
               Padding(
                 padding: const EdgeInsets.only(top: 14),
                 child: DayBar(
@@ -207,69 +203,6 @@ class _HomeTabState extends State<HomeTab> {
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => MatchScreen(slug: m.slug, fallback: m)),
         ),
-      ),
-    );
-  }
-
-  Widget _liveSection(BuildContext context, AppState state, List<LiveRow> rows) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionHead(title: 'بث مباشر', note: 'روابط رسمية فقط — مفيش مشغّل فيديو'),
-        for (final row in rows.take(4))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(row.league, style: Brand.t(11.5, weight: FontWeight.w600, color: Brand.muted)),
-                          const SizedBox(height: 3),
-                          Text(row.teams, style: Brand.t(14, weight: FontWeight.w700)),
-                          const SizedBox(height: 3),
-                          Text('${arDate(row.date)} · ${arTime(row.time)}', style: Brand.t(11.5, color: Brand.muted)),
-                        ],
-                      ),
-                    ),
-                    _watchButton(context, state, row.slug, row.watch),
-                  ],
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _watchButton(BuildContext context, AppState state, String slug, String fallbackLabel) {
-    final channel = state.channelFor(slug);
-    final url = state.watchUrlFor(slug);
-    final label = channel == null ? fallbackLabel : 'شاهد على $channel';
-    if (url == null) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: Brand.amber.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text('سيتم الإعلان', style: Brand.t(11, weight: FontWeight.w700, color: Brand.amber)),
-      );
-    }
-    return FilledButton.tonal(
-      onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-      style: FilledButton.styleFrom(minimumSize: const Size(0, 38), padding: const EdgeInsets.symmetric(horizontal: 12)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.open_in_new, size: 14),
-          const SizedBox(width: 5),
-          Text(label, style: Brand.t(12, weight: FontWeight.w700)),
-        ],
       ),
     );
   }

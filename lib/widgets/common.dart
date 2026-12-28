@@ -120,6 +120,31 @@ class StatusChip extends StatelessWidget {
   }
 }
 
+/// رقم نتيجة واحد في عنصر لوحده. كل فريق بياخد رقمه في صفّه، فترتيب الأرقام
+/// جاي من التصميم (يمين/شمال) ومش معتمد على إعادة ترتيب الحروف في نص عربي.
+class ScoreBox extends StatelessWidget {
+  const ScoreBox({super.key, required this.score, this.size = 14});
+
+  final int score;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        '$score',
+        textDirection: TextDirection.ltr,
+        style: Brand.t(size, weight: FontWeight.w800),
+      ),
+    );
+  }
+}
+
 /// كارت مباراة واحد — نفس معلومة الموقع: الدوري، الفريقين، الوقت أو النتيجة.
 class MatchCard extends StatelessWidget {
   const MatchCard({
@@ -192,25 +217,38 @@ class MatchCard extends StatelessWidget {
                             style: Brand.t(14.5, weight: FontWeight.w700),
                           ),
                         ),
+                        // نتيجة البيت جوّه صفّ فريق البيت: رقم مستقل، ومكانه جاي
+                        // من التصميم مش من إعادة ترتيب الحروف في سطر عربي.
+                        if (match.played) ...[
+                          const SizedBox(width: 6),
+                          ScoreBox(score: match.hg!),
+                        ],
                       ],
                     ),
                   ),
-                  Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Text(
-                      match.played ? match.scoreLine : arTime(match.time),
-                      style: Brand.t(14, weight: FontWeight.w800),
-                    ),
-                  ),
+                  if (!match.played)
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Text(
+                        arTime(match.time),
+                        style: Brand.t(14, weight: FontWeight.w800),
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 10),
                   Expanded(
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
+                        if (match.played) ...[
+                          ScoreBox(score: match.ag!),
+                          const SizedBox(width: 6),
+                        ],
                         Flexible(
                           child: Text(
                             match.awayAr,

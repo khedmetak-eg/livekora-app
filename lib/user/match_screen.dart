@@ -40,16 +40,24 @@ class MatchScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: _team(match.homeAr, match.homeCrest)),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Text(
-                          match.played ? match.scoreLine : arTime(match.time),
-                          style: Brand.t(26, weight: FontWeight.w800),
-                        ),
+                      Expanded(
+                        child: _team(match.homeAr, match.homeCrest, match.played ? '${match.hg}' : null),
                       ),
-                      Expanded(child: _team(match.awayAr, match.awayCrest)),
+                      if (!match.played)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Text(
+                            arTime(match.time),
+                            style: Brand.t(22, weight: FontWeight.w800),
+                          ),
+                        )
+                      else
+                        const SizedBox(width: 8),
+                      Expanded(
+                        child: _team(match.awayAr, match.awayCrest, match.played ? '${match.ag}' : null),
+                      ),
                     ],
                   ),
                 ],
@@ -138,7 +146,8 @@ class MatchScreen extends StatelessWidget {
     );
   }
 
-  Widget _team(String name, String crest) {
+  /// فريق واحد: الشعار، الاسم، والنتيجة بتاعته في عنصر مستقل جوّه العمود نفسه.
+  Widget _team(String name, String crest, String? score) {
     return Column(
       children: [
         Crest(url: crest, name: name, size: 54),
@@ -150,6 +159,14 @@ class MatchScreen extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: Brand.t(14, weight: FontWeight.w700, height: 1.4),
         ),
+        if (score != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            score,
+            textDirection: TextDirection.ltr,
+            style: Brand.t(26, weight: FontWeight.w800),
+          ),
+        ],
       ],
     );
   }
