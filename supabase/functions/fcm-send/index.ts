@@ -256,8 +256,40 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
 
-  const sa = JSON.parse(saRaw);
-  const token = await accessToken(sa);
+  // شكل المفتاح من غير قيمته: بيفك كـ JSON؟ بادئه ونهايته صح؟ فيه \n حرفية؟
+  function saShape(raw: string) {
+    let parsed = false;
+    let pk = "";
+    try {
+      const j = JSON.parse(raw);
+      parsed = true;
+      pk = String(j.private_key ?? "");
+    } catch (_) {
+      parsed = false;
+    }
+    return {
+      parsed,
+      len: raw.length,
+      hasBegin: pk.startsWith("-----BEGIN PRIVATE KEY-----"),
+      hasEnd: pk.trimEnd().endsWith("-----END PRIVATE KEY-----"),
+      literalBackslashN: raw.includes("\\n"),
+      realNewlinesInKey: pk.includes("\n"),
+      clientEmailPresent: raw.includes("client_email"),
+    };
+  }
+
+  let sa: { client_email: string; private_key: string };
+  try {
+    sa = JSON.parse(saRaw);
+  } catch (_) {
+    return Response.json({ ok: false, error: "FCM_SERVICE_ACCOUNT not json", shape: saShape(saRaw) }, { status: 500 });
+  }
+  let token: string;
+  try {
+    token = await accessToken(sa);
+  } catch (e) {
+    return Response.json({ ok: false, error: String(e), shape: saShape(saRaw) }, { status: 500 });
+  }
   const maps = await loadMaps();
 
   const since = new Date(Date.now() - 6 * 3600 * 1000).toISOString();
