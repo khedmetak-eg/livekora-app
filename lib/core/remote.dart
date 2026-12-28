@@ -70,18 +70,6 @@ class Remote {
         .toSet();
   }
 
-  /// مكتبة القنوات: اسم القناة (مطبوع ومصغّر) → الرابط الرسمي.
-  Future<Map<String, String>> library() async {
-    final rows = await client.from('library').select('channel,url').timeout(timeout);
-    final out = <String, String>{};
-    for (final r in _rows(rows)) {
-      final channel = '${r['channel'] ?? ''}'.trim().toLowerCase();
-      final url = '${r['url'] ?? ''}'.trim();
-      if (channel.isNotEmpty && url.isNotEmpty) out[channel] = url;
-    }
-    return out;
-  }
-
   Future<SiteSettings> settings() async {
     final rows = await client
         .from('settings')

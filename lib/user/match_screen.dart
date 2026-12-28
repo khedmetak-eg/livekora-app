@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../app_scope.dart';
 import '../core/brand.dart';
-import '../core/config.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
@@ -112,15 +110,6 @@ class MatchScreen extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 14),
-          OutlinedButton.icon(
-            onPressed: () => launchUrl(
-              Uri.parse('${AppConfig.siteUrl}match/$slug/'),
-              mode: LaunchMode.externalApplication,
-            ),
-            icon: const Icon(Icons.public, size: 16),
-            label: const Text('صفحة المباراة على الموقع'),
-          ),
-          const SizedBox(height: 10),
           Center(
             child: Text('بيانات النتائج: football-data.co.uk', style: Brand.t(11, color: Brand.muted)),
           ),

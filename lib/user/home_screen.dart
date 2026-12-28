@@ -105,9 +105,33 @@ class _HomeTabState extends State<HomeTab> {
                 child: Center(child: CircularProgressIndicator()),
               ),
             if (data == null && !state.loading)
-              const Padding(
-                padding: EdgeInsets.only(top: 20),
-                child: EmptyCard(text: 'مفيش بيانات على الجهاز لسه. اتأكد من النت واضغط تحديث.'),
+              Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'مفيش بيانات على الجهاز لسه. اتأكد من النت واضغط تحديث.',
+                          style: Brand.t(13.5, color: Brand.ink2, height: 1.7),
+                        ),
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            onPressed: state.refreshing ? null : state.refresh,
+                            icon: state.refreshing
+                                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                : const Icon(Icons.refresh, size: 18),
+                            label: Text(state.refreshing ? 'بيحدّث…' : 'حدّث البيانات'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             if (data != null) ...[
               Padding(

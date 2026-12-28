@@ -23,7 +23,6 @@ class AppState extends ChangeNotifier {
   Map<String, Broadcast> broadcasts = const {};
   List<NewsItem> manualNews = const [];
   Set<String> hiddenKeys = const {};
-  Map<String, String> library = const {};
   SiteSettings settings = SiteSettings();
 
   bool loading = true;
@@ -98,9 +97,6 @@ class AppState extends ChangeNotifier {
     try {
       hiddenKeys = await remote.hiddenNewsKeys();
     } catch (_) {}
-    try {
-      library = await remote.library();
-    } catch (_) {}
   }
 
   Broadcast? broadcastFor(String slug) => broadcasts[slug];
@@ -109,17 +105,6 @@ class AppState extends ChangeNotifier {
   String? channelFor(String slug) {
     final channel = broadcasts[slug]?.channel.trim() ?? '';
     return channel.isEmpty ? null : channel;
-  }
-
-  /// رابط المشاهدة: رابط المباراة نفسه لو موجود، وإلا من مكتبة القنوات بالاسم.
-  String? watchUrlFor(String slug) {
-    final b = broadcasts[slug];
-    if (b == null) return null;
-    final direct = safeUrl(b.url);
-    if (direct != null) return direct;
-    final key = b.channel.trim().toLowerCase();
-    if (key.isEmpty) return null;
-    return safeUrl(library[key] ?? '');
   }
 
   /// الأخبار المعروضة: المكتوبة من الأدمن + المولّدة، بدون المخفي.
