@@ -91,16 +91,17 @@ class TeamPitch extends StatelessWidget {
       ));
       final pills = _pills(byPlayer[p.id] ?? const <MatchEvent>[]);
       if (pills.isEmpty) continue;
-      // الماركرز جنب الدايرة، وعلى الشمال لو اللاعب قريب من حرف الملعب.
-      const pillH = 14.0;
-      const pillW = 34.0;
-      final onRight = cx + 20 + pillW < width - 2;
+      // الماركرز تحت اسم اللاعب في سطر واحد، عشان تفضل مربوطة بيه ومتلمسش
+      // اللاعب اللي جنبه على 360.
+      const rowW = 82.0;
       out.add(Positioned(
-        left: (onRight ? cx + 19 : cx - 19 - pillW).clamp(0.0, width - pillW).toDouble(),
-        top: (cy - (pills.length * pillH) / 2).clamp(0.0, height - pills.length * pillH).toDouble(),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: onRight ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+        left: (cx - rowW / 2).clamp(0.0, width - rowW).toDouble(),
+        top: (cy + 36).clamp(0.0, height - 18).toDouble(),
+        width: rowW,
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 2,
+          runSpacing: 1,
           children: pills,
         ),
       ));

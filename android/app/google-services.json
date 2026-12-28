@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "83669871817",
+    "project_id": "livekora-46338",
+    "storage_bucket": "livekora-46338.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:83669871817:android:54d549a13300209a637118",
+        "android_client_info": {
+          "package_name": "eg.livekora.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCFuJ92yo-FH_A-jLrly2YLp6NBIwY1YnY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
