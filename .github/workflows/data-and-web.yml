@@ -35,14 +35,19 @@ jobs:
 
       - run: flutter pub get
 
+      - name: نسخة التطبيق من pubspec
+        id: appver
+        run: |
+          echo "name=$(sed -n 's/^version: *\([0-9.]*\)\.*/\1/p' pubspec.yaml)" >> "$GITHUB_OUTPUT"
+
       - name: نسخة الويب (تطبيق المستخدم)
         run: |
-          flutter build web --release --base-href /livekora-app/
+          flutter build web --release --base-href /livekora-app/ --dart-define=APP_VERSION=${{ steps.appver.outputs.name }}
           rm -rf build/web-user && mv build/web build/web-user
 
       - name: نسخة الويب (الأدمن)
         run: |
-          flutter build web --release --base-href /livekora-app/admin/ --target lib/admin/admin_main.dart
+          flutter build web --release --base-href /livekora-app/admin/ --target lib/admin/admin_main.dart --dart-define=APP_VERSION=${{ steps.appver.outputs.name }}
           rm -rf build/web-admin && mv build/web build/web-admin
 
       - name: تجهيز مجلد النشر
