@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../core/brand.dart';
+import '../core/config.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../state/app_state.dart';
@@ -146,7 +147,7 @@ class _HomeTabState extends State<HomeTab> {
               const SizedBox(height: 18),
               Center(
                 child: Text(
-                  'المصدر: ${data.source}\nالموسم ${data.season} · التطبيق نسخة ${state.dataAge}',
+                  'المصدر: ${data.source}\nالموسم ${data.season} · التطبيق نسخة ${AppConfig.appVersion}',
                   textAlign: TextAlign.center,
                   style: Brand.t(11, color: Brand.muted),
                 ),

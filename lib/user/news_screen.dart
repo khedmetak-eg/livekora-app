@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_scope.dart';
 import '../core/brand.dart';
+import '../core/format.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
 
@@ -54,6 +55,13 @@ class NewsScreen extends StatelessWidget {
   }
 }
 
+/// الكيكر ممكن ييجي تاريخ ISO من الموقع — بنعرضه بالعربي زي باقي التواريخ.
+String _kickerText(String kicker) {
+  final raw = kicker.trim();
+  if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(raw)) return arDate(raw);
+  return raw;
+}
+
 class _NewsCard extends StatelessWidget {
   const _NewsCard({required this.item});
 
@@ -73,7 +81,7 @@ class _NewsCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (item.kicker.isNotEmpty)
-                Text(item.kicker, style: Brand.t(11.5, weight: FontWeight.w700, color: Brand.green)),
+                Text(_kickerText(item.kicker), style: Brand.t(11.5, weight: FontWeight.w700, color: Brand.green)),
               const SizedBox(height: 6),
               Text(item.title, style: Brand.t(16, weight: FontWeight.w800, height: 1.45)),
               const SizedBox(height: 8),
@@ -121,7 +129,7 @@ class NewsDetailScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
           if (item.kicker.isNotEmpty)
-            Text(item.kicker, style: Brand.t(12, weight: FontWeight.w700, color: Brand.green)),
+            Text(_kickerText(item.kicker), style: Brand.t(12, weight: FontWeight.w700, color: Brand.green)),
           const SizedBox(height: 8),
           Text(item.title, style: Brand.t(20, weight: FontWeight.w800, height: 1.4)),
           const SizedBox(height: 14),

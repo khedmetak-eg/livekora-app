@@ -53,19 +53,21 @@ class _TableView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (rows.isEmpty) return const Center(child: Text('مفيش جدول.'));
-    final muted = Theme.of(context).colorScheme.onSurface.withOpacity(0.55);
+    final muted = Theme.of(context).colorScheme.onSurface.withOpacity(0.7);
     return ListView(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          // نفس المسافة الجوّانية بتاعة صف الفريق (10 + حد الكارت 1) عشان
+          // أعمدة العنوان تطلع فوق أعمدة الأرقام بالظبط.
+          padding: const EdgeInsets.fromLTRB(11, 8, 11, 8),
           child: Row(
             children: [
-              SizedBox(width: 26, child: Text('#', style: Brand.t(11, color: muted))),
-              Expanded(child: Text('الفريق', style: Brand.t(11, color: muted))),
-              SizedBox(width: 30, child: Text('لعب', textAlign: TextAlign.center, style: Brand.t(11, color: muted))),
-              SizedBox(width: 40, child: Text('الفارق', textAlign: TextAlign.center, style: Brand.t(11, color: muted))),
-              SizedBox(width: 34, child: Text('نقاط', textAlign: TextAlign.center, style: Brand.t(11, color: muted))),
+              SizedBox(width: 26, child: Text('#', style: Brand.t(12, weight: FontWeight.w600, color: muted))),
+              Expanded(child: Text('الفريق', style: Brand.t(12, weight: FontWeight.w600, color: muted))),
+              SizedBox(width: 30, child: Text('لعب', textAlign: TextAlign.center, style: Brand.t(12, weight: FontWeight.w600, color: muted))),
+              SizedBox(width: 40, child: Text('فارق', textAlign: TextAlign.center, style: Brand.t(12, weight: FontWeight.w600, color: muted))),
+              SizedBox(width: 34, child: Text('نقاط', textAlign: TextAlign.center, style: Brand.t(12, weight: FontWeight.w600, color: muted))),
             ],
           ),
         ),

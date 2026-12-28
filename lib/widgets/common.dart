@@ -206,11 +206,14 @@ class MatchCard extends StatelessWidget {
                         Crest(url: match.homeCrest, name: match.homeAr, size: 28),
                         const SizedBox(width: 8),
                         Flexible(
-                          child: Text(
-                            match.homeAr,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Brand.t(14.5, weight: FontWeight.w700),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              match.homeAr,
+                              maxLines: 1,
+                              style: Brand.t(14.5, weight: FontWeight.w700),
+                            ),
                           ),
                         ),
                         // نتيجة البيت جوّه صفّ فريق البيت: رقم مستقل، ومكانه جاي
@@ -246,12 +249,14 @@ class MatchCard extends StatelessWidget {
                           const SizedBox(width: 6),
                         ],
                         Flexible(
-                          child: Text(
-                            match.awayAr,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.end,
-                            style: Brand.t(14.5, weight: FontWeight.w700),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Text(
+                              match.awayAr,
+                              maxLines: 1,
+                              style: Brand.t(14.5, weight: FontWeight.w700),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
