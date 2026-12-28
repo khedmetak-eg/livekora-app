@@ -50,6 +50,118 @@ AR_FALLBACK = {
 NEWS_ART = re.compile(r'<article class="card card-pad news-item" id="([^"]+)">(.*?)</article>', re.S)
 
 
+# ---------------------------------------------------------------- تعدد المصادر
+# كل قيمة ليها مصدر واحد محدد، والباقي بيكمّل الناقص بس:
+#   النتيجة والحالة : football-data (fd_scores) — أحدث وأدق، بيتكتب كل دقيقتين.
+#   لو مش موجودة  : TheSportsDB (مفتاح مجاني) — نفس المباراة بمعرّفها.
+#   التشكيل والأحداث: ملفات الموقع (مصدرها الأساسي) — مفيش بديل مجاني ليها،
+#                    ولو مش موجودة مبنخترعش حاجة.
+# الهدف إن القايمة وصفحة المباراة يقرأوا نفس القيمة، ومفيش رقمين لنفس الحاجة.
+
+SB_URL = "https://kcflbapeptqeqfbpttcd.supabase.co"
+SB_KEY = "sb_publishable_BMoO80qwoOzTt18sOSxB3w_zaXuZ_yX"
+TSDB = "https://www.thesportsdb.com/api/v1/json/123"
+
+LIVE_STATES = {"IN_PLAY", "PAUSED", "EXTRA_TIME", "PENALTY_SHOOTOUT"}
+PLAYED_STATES = {"FINISHED", "AWARDED"}
+
+
+def _norm_name(value: str) -> str:
+    s = unicodedata.normalize("NFD", str(value or ""))
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    s = re.sub(r"\b(fc|sc|ac|cd|cf|club|de|do|da|the)\b", " ", s.lower())
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def _same_team(a: str, b: str) -> bool:
+    x, y = _norm_name(a), _norm_name(b)
+    if not x or not y:
+        return False
+    return x == y or x.startswith(y) or y.startswith(x) or x in y or y in x
+
+
+def _fd_scores() -> dict:
+    """نتائج football-data من جدول fd_scores العام."""
+    try:
+        req = urllib.request.Request(
+            f"{SB_URL}/rest/v1/fd_scores?select=slug,status,home,away,utc_date",
+            headers={"apikey": SB_KEY, "authorization": f"Bearer {SB_KEY}"},
+        )
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            rows = json.loads(r.read().decode("utf-8"))
+        return {row["slug"]: row for row in rows if row.get("slug")}
+    except Exception as exc:  # noqa: BLE001
+        print(f"fd_scores: {exc}", file=sys.stderr)
+        return {}
+
+
+_TSDB_DEAD = False
+
+
+def _tsdb_day(day_iso: str) -> list:
+    """يوم واحد من TheSportsDB. مفتاح مجاني بحد طلبات، فبنسأل عن أيام قريبة
+    بس، وأول ما يرجع 429 بنبطّل نسأل خالص في التشغيلة دي."""
+    global _TSDB_DEAD
+    if _TSDB_DEAD or not day_iso:
+        return []
+    try:
+        data = fetch_json(f"{TSDB}/eventsday.php?d={day_iso}&s=Soccer") or {}
+        return data.get("events") or []
+    except Exception as exc:  # noqa: BLE001
+        if "429" in str(exc):
+            _TSDB_DEAD = True
+        print(f"tsdb {day_iso}: {exc}", file=sys.stderr)
+        return []
+
+
+def resolve_sources(matches: list[dict]) -> dict:
+    """بيركّب المصادر على المباريات ويرجّع عدّاد لكل مصدر."""
+    fd = _fd_scores()
+    tsdb_by_day: dict[str, list] = {}
+    # أيام قليلة حول النهاردة بس: المفتاح المجاني مابيتحملش أكتر من كده.
+    today = dt.date.today()
+    near = {(today + dt.timedelta(days=n)).isoformat() for n in (-2, -1, 0, 1)}
+    counts = {"fd": 0, "tsdb": 0, "site": 0, "none": 0}
+
+    for m in matches:
+        slug = m.get("slug", "")
+        if not slug:
+            continue
+        resolved = None
+        row = fd.get(slug)
+        if row and (row.get("home") is not None or row.get("status")):
+            status = str(row.get("status") or "").upper()
+            if row.get("home") is not None and row.get("away") is not None:
+                resolved = ("fd", row.get("home"), row.get("away"), status)
+        if resolved is None:
+            day = m.get("date", "")
+            if day not in near:
+                continue
+            if day not in tsdb_by_day:
+                tsdb_by_day[day] = _tsdb_day(day) if day else []
+            for ev in tsdb_by_day.get(day, []):
+                if ev and _same_team(ev.get("strHomeTeam", ""), m.get("home_en", "")) and \
+                   _same_team(ev.get("strAwayTeam", ""), m.get("away_en", "")):
+                    hs, as_ = ev.get("intHomeScore"), ev.get("intAwayScore")
+                    if hs not in (None, "") and as_ not in (None, ""):
+                        resolved = ("tsdb", int(hs), int(as_), str(ev.get("strStatus") or "").upper())
+                    break
+
+        if resolved:
+            src, hs, as_, status = resolved
+            counts[src] += 1
+            m["hg"], m["ag"] = hs, as_
+            if status in LIVE_STATES or status in {"1H", "2H", "HT", "ET", "P", "LIVE"}:
+                m["status"] = "live"
+            elif status in PLAYED_STATES or status in {"FT", "AET", "PEN", "MATCH FINISHED"}:
+                m["status"] = "done"
+            elif m.get("hg") is not None:
+                m["status"] = "done"
+        else:
+            counts["site"] += 1
+    return counts
+
+
 # ---------------------------------------------------------------- الشبكة
 
 def fetch(path: str, timeout: int = TIMEOUT) -> str:
@@ -396,6 +508,8 @@ def fixture_matches() -> list[dict]:
                 "away_ar": away.get("name_ar") or away.get("name") or "",
                 "home_slug": home.get("slug") or slugify(home.get("name", "")),
                 "away_slug": away.get("slug") or slugify(away.get("name", "")),
+                "home_en": home.get("name") or "",
+                "away_en": away.get("name") or "",
                 "status": "done" if hg is not None else ("today" if status == "today" else "upcoming"),
                 "hg": hg,
                 "ag": ag,
@@ -550,6 +664,9 @@ def main() -> int:
         key=lambda m: (m["date"], m.get("time") or ""),
         reverse=True,
     )
+
+    resolved_counts = resolve_sources(matches)
+    print(f"sources: {resolved_counts}", file=sys.stderr)
 
     leagues = []
     for lg in leagues_meta:

@@ -106,6 +106,7 @@ class MatchItem {
         homeAr: _s(j['home_ar']),
         awayAr: _s(j['away_ar']),
         status: _s(j['status']),
+        live: _s(j['status']) == 'live',
         hg: _i(j['hg']),
         ag: _i(j['ag']),
         summary: _s(j['summary']),
