@@ -5,8 +5,9 @@ import '../core/brand.dart';
 import '../core/models.dart';
 import '../core/push.dart';
 
-/// شاشة الإشعارات: إذن مرة واحدة، بعدين فريق (أو تلاتة)، وأهداف وحمرا على
-/// طول، والصفرا بمفتاح لوحده ومقفول.
+/// شاشة الإشعارات: إذن مرة واحدة، بعدين فريق (أو تلاتة)، وكل نوع إشعار ليه
+/// مفتاح لوحده — الأهداف والجزاء وهدف في مرماه والحمرا والشوطين والنهاية
+/// مفتوحة، والصفرا والتبديلات مقفولة.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key, this.firstRun = false});
 
@@ -23,7 +24,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   bool _loading = true;
   bool _ready = false;
   bool _enabled = false;
-  bool _yellow = false;
+  Set<String> _cats = const <String>{};
   List<String> _teams = [];
   List<_Team> _all = const [];
 
@@ -36,12 +37,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<void> _load() async {
     final picked = await _push.teams();
     final enabled = await _push.enabled();
-    final yellow = await _push.yellowOn();
+    final cats = await _push.cats();
     if (!mounted) return;
     setState(() {
       _ready = _push.ready;
       _enabled = enabled;
-      _yellow = yellow;
+      _cats = cats;
       _teams = picked;
       _all = _teamsFrom(AppScope.of(context).data);
       _loading = false;
@@ -99,9 +100,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     await _push.saveTeams(next);
   }
 
-  Future<void> _setYellow(bool on) async {
-    setState(() => _yellow = on);
-    await _push.setYellow(on, _teams);
+  Future<void> _setCat(String key, bool on) async {
+    setState(() {
+      final next = {..._cats};
+      if (on) {
+        next.add(key);
+      } else {
+        next.remove(key);
+      }
+      _cats = next;
+    });
+    await _push.setCat(key, on);
   }
 
   @override
@@ -157,22 +166,29 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 const SizedBox(height: 10),
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('البطاقات الصفرا', style: Brand.t(13.5, weight: FontWeight.w700)),
-                              Text('مقفولة افتراضيًا', style: Brand.t(11.5, color: Brand.muted)),
-                            ],
-                          ),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text('أنواع الإشعارات',
+                              style: Brand.t(13.5, weight: FontWeight.w800)),
                         ),
-                        Switch(
-                          value: _yellow,
-                          onChanged: (_enabled && _teams.isNotEmpty) ? _setYellow : null,
-                        ),
+                        ...PushService.categories.map((c) => Row(
+                              children: [
+                                Expanded(
+                                  child: Text(c.label,
+                                      style: Brand.t(13, weight: FontWeight.w600, height: 1.9)),
+                                ),
+                                Switch(
+                                  value: _cats.contains(c.key),
+                                  onChanged: (_enabled && _teams.isNotEmpty)
+                                      ? (v) => _setCat(c.key, v)
+                                      : null,
+                                ),
+                              ],
+                            )),
                       ],
                     ),
                   ),

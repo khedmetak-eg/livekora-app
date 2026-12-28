@@ -1,20 +1,33 @@
-// دالة إرسال إشعارات المباريات على فايربيز (HTTP v1).
+// إشعارات المباريات على فايربيز (HTTP v1).
 //
-// بتتنادى من cron كل دقيقة. بتقرا أحداث الموقع، بتقارنها بجدول seen_events
-// عشان مفيش حدث يتبعت مرتين، وبتبعت لتوبيك الفريق: team_<slug> للأهداف
-// والحمرا، وteam_<slug>_yc للصفرا.
+// بتتنادى من cron كل دقيقة. مابتستناش ملف الموقع اللي بيتبني كل ساعة: بتعرف
+// المباريات اللي بتحصل دلوقتي من جدول fd_scores (بيتكتب كل دقيقتين)، وبتروح
+// لـ PitchAPI تجيب الأحداث بنفسها للمباريات دي بس، وتقارن بجدول seen_events
+// عشان مفيش حاجة تتبعت مرتين.
 //
-// السر المطلوب: FCM_SERVICE_ACCOUNT (JSON حساب الخدمة من فايربيز).
-// اختياري: LK_EVENTS_URL لو مسار الأحداث اتغير.
-// السر التاني: PUSH_CRON_TOKEN — أي طلب من غير هيدر x-push-token مطابق بيرجع 403.
+// التوبيكات — كل نوع ليه توبيك لوحده عشان كل واحد يبقى ليه مفتاح في التطبيق:
+//   team_<slug>_goal  الأهداف              (مفتوح)
+//   team_<slug>_pen   ركلة الجزاء          (مفتوح)
+//   team_<slug>_og    هدف في مرماه         (مفتوح)
+//   team_<slug>_red   الحمرا               (مفتوح)
+//   team_<slug>_ht    نهاية الشوط الأول    (مفتوح)
+//   team_<slug>_2h    بداية الشوط التاني   (مفتوح)
+//   team_<slug>_ft    نهاية المباراة       (مفتوح)
+//   team_<slug>_yc    الصفرا               (مقفول)
+//   team_<slug>_sub   التبديلات            (مقفولة)
+//
+// الأسرار: FCM_SERVICE_ACCOUNT، PUSH_CRON_TOKEN، PITCHAPI_KEY.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const EVENTS_URL =
-  Deno.env.get("LK_EVENTS_URL") ??
-  "https://khedmetak-eg.github.io/livekora/data/match-events.json";
+const PITCH_API = "https://api.pitchapi.dev/v1";
 const FIXTURES_URL = "https://khedmetak-eg.github.io/livekora/data/fixtures.json";
+const EVENTS_URL = "https://khedmetak-eg.github.io/livekora/data/match-events.json";
 const PROJECT_ID = "livekora-46338";
+
+/// المباراة بتتحسب "حاصلة دلوقتي" من الحالة دي، والحالة نفسها هي مصدر
+/// الشوطين والنهاية — مش ساعة.
+const LIVE = new Set(["IN_PLAY", "PAUSED", "EXTRA_TIME", "PENALTY_SHOOTOUT"]);
 
 type Ev = Record<string, unknown>;
 
@@ -58,7 +71,7 @@ async function accessToken(sa: { client_email: string; private_key: string }): P
     key,
     new TextEncoder().encode(`${header}.${claim}`),
   );
-  const jwt = `${header}.${claim}.${b64url(new Uint8Array(sig))}`;
+  const jwt = `${header}.${b64url(new Uint8Array(sig))}`;
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -72,25 +85,71 @@ async function accessToken(sa: { client_email: string; private_key: string }): P
   return json.access_token as string;
 }
 
-/// مفتاح التوبيك هو سلَغ الفريق زي ما التطبيق شايفه. الأحداث بتيجي بمعرّف
-/// الفريق (t_xxx)، فبنبني الخريطة من مباريات الموقع نفسها.
-async function teamSlugs(): Promise<Map<string, string>> {
-  const map = new Map<string, string>();
-  try {
-    const res = await fetch(`${FIXTURES_URL}?t=${Date.now()}`);
-    const data = await res.json();
-    for (const day of data.days ?? []) {
-      for (const m of day.matches ?? []) {
-        const home = m.home ?? {};
-        const away = m.away ?? {};
-        if (home.id && home.slug) map.set(String(home.id), String(home.slug));
-        if (away.id && away.slug) map.set(String(away.id), String(away.slug));
-      }
+/// توبيك التطبيق هو سلَغ الفريق. السلَغ والأسماء العربية من fixtures، ومعرّف
+/// مباراة PitchAPI من ملف الأحداث اللي الموقع بيبنيه (بيبقى موجود قبل صافرة
+/// البداية بساعات). من غير الربط ده مفيش إرسال، أحسن من توبيك غلط.
+type Side = { slug: string; name: string };
+type MapEntry = {
+  home: Side;
+  away: Side;
+  apiMatchId: string;
+  apiHomeId: string;
+  apiAwayId: string;
+};
+
+async function loadMaps(): Promise<Map<string, MapEntry>> {
+  const out = new Map<string, MapEntry>();
+  const [fx, ev] = await Promise.all([
+    fetch(`${FIXTURES_URL}?t=${Date.now()}`).then((r) => r.json()).catch(() => ({})),
+    fetch(`${EVENTS_URL}?t=${Date.now()}`).then((r) => r.json()).catch(() => ({})),
+  ]);
+  const names = new Map<string, { home: Side; away: Side }>();
+  for (const day of (fx as Ev).days as Ev[] ?? []) {
+    for (const m of (day.matches as Ev[]) ?? []) {
+      const slug = String(m.slug ?? "");
+      const home = (m.home ?? {}) as Ev;
+      const away = (m.away ?? {}) as Ev;
+      if (!slug || !home.slug || !away.slug) continue;
+      names.set(slug, {
+        home: { slug: String(home.slug), name: String(home.name_ar || home.name || "") },
+        away: { slug: String(away.slug), name: String(away.name_ar || away.name || "") },
+      });
     }
-  } catch (_) {
-    // من غير الخريطة بنبعتش؛ أحسن من إشعار على توبيك غلط.
   }
-  return map;
+  for (const [slug, raw] of Object.entries<Ev>((ev as Ev).matches ?? {})) {
+    const sides = names.get(slug);
+    const teams = (raw.teams ?? {}) as Ev;
+    const h = (teams.home ?? {}) as Ev;
+    const a = (teams.away ?? {}) as Ev;
+    if (!sides || !raw.match_id) continue;
+    out.set(slug, {
+      home: sides.home,
+      away: sides.away,
+      apiMatchId: String(raw.match_id),
+      apiHomeId: String(h.id ?? ""),
+      apiAwayId: String(a.id ?? ""),
+    });
+  }
+  return out;
+}
+
+async function pitch(path: string): Promise<Ev | null> {
+  const key = Deno.env.get("PITCHAPI_KEY");
+  if (!key) return null;
+  try {
+    const res = await fetch(`${PITCH_API}${path}`, {
+      headers: { "X-API-KEY": key },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) {
+      console.error(`pitch ${path} -> ${res.status}`);
+      return null;
+    }
+    return await res.json();
+  } catch (e) {
+    console.error(`pitch ${path} -> ${e}`);
+    return null;
+  }
 }
 
 // الرابط مالوش أي قيمة من غير الهيدر ده: التوكن سر مش موجود في التطبيق،
@@ -105,6 +164,71 @@ function tokenOk(req: Request): boolean {
   return diff === 0;
 }
 
+type Msg = { title: string; body: string; topic: string; data: Record<string, string> };
+
+function eventType(e: Ev): string {
+  const t = String(e.event_type ?? "");
+  if (t === "goal") {
+    if (e.is_own_goal === true) return "own_goal";
+    if (e.is_penalty === true) return "penalty";
+    return "goal";
+  }
+  if (t === "yellowcard") return "yellow";
+  if (t === "redcard") return "red";
+  if (t === "substitution") return "sub";
+  return t;
+}
+
+function minuteText(e: Ev): string {
+  const m = e.minute;
+  const add = e.minute_added;
+  if (m == null) return "";
+  return add ? `${m}+${add}` : String(m);
+}
+
+function message(
+  type: string,
+  side: Side,
+  minute: string,
+  ev: Ev,
+  score: string,
+  slug: string,
+): Msg | null {
+  const min = minute ? ` ${minute}'` : "";
+  const sc = score ? ` · ${score}` : "";
+  const base = { match: slug, type, minute };
+  if (type === "goal" || type === "penalty" || type === "own_goal") {
+    const player = String(((ev.player ?? {}) as Ev).name ?? "");
+    const title = type === "goal"
+      ? `هدف — ${side.name}`
+      : type === "penalty"
+      ? `هدف من ركلة جزاء — ${side.name}`
+      : `هدف في مرماه — ${side.name}`;
+    return { title, body: `${player}${min}${sc}`, topic: `team_${side.slug}_${type === "goal" ? "goal" : type === "penalty" ? "pen" : "og"}`, data: base };
+  }
+  if (type === "red" || type === "yellow") {
+    const player = String(((ev.player ?? {}) as Ev).name ?? "");
+    return {
+      title: type === "red" ? `بطاقة حمرا — ${side.name}` : `بطاقة صفرا — ${side.name}`,
+      body: `${player}${min}`,
+      topic: `team_${side.slug}_${type === "red" ? "red" : "yc"}`,
+      data: base,
+    };
+  }
+  if (type === "sub") {
+    const off = String(((ev.player ?? {}) as Ev).name ?? "");
+    const on = String(((ev.sub_in_player ?? {}) as Ev).name ?? "");
+    if (!on && !off) return null;
+    return {
+      title: `تبديل — ${side.name}`,
+      body: `${on} بدل ${off}${min}`,
+      topic: `team_${side.slug}_sub`,
+      data: base,
+    };
+  }
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST" && req.method !== "GET") {
     return new Response("method", { status: 405 });
@@ -112,6 +236,9 @@ Deno.serve(async (req) => {
   if (!tokenOk(req)) return new Response("forbidden", { status: 403 });
   const saRaw = Deno.env.get("FCM_SERVICE_ACCOUNT");
   if (!saRaw) return Response.json({ ok: false, error: "FCM_SERVICE_ACCOUNT missing" }, { status: 500 });
+  if (!Deno.env.get("PITCHAPI_KEY")) {
+    return Response.json({ ok: false, error: "PITCHAPI_KEY missing" }, { status: 500 });
+  }
 
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
@@ -120,50 +247,148 @@ Deno.serve(async (req) => {
 
   const sa = JSON.parse(saRaw);
   const token = await accessToken(sa);
-  const slugs = await teamSlugs();
+  const maps = await loadMaps();
 
-  const res = await fetch(`${EVENTS_URL}?t=${Date.now()}`);
-  const data = await res.json();
+  const since = new Date(Date.now() - 6 * 3600 * 1000).toISOString();
+  const { data: rows, error: scoresError } = await supabase
+    .from("fd_scores")
+    .select("slug,status,home,away,utc_date")
+    .gte("utc_date", since)
+    .in("status", [...LIVE, "FINISHED"]);
+  if (scoresError) {
+    return Response.json({ ok: false, error: `fd_scores: ${scoresError.message}` }, { status: 500 });
+  }
 
   let sent = 0;
-  for (const [matchId, match] of Object.entries<Ev>(data.matches ?? {})) {
-    for (const [i, e] of ((match.events as Ev[]) ?? []).entries()) {
-      const type = String(e.type ?? "");
-      const minute = String(e.display_minute ?? e.minute ?? "");
-      const teamId = String(e.team_id ?? "");
-      const slug = slugs.get(teamId);
-      if (!slug) continue;
-      if (!["goal", "penalty", "own_goal", "red", "yellow"].includes(type)) continue;
+  let failed = 0;
+  let unmapped = 0;
+  let polled = 0;
 
-      const key = `${matchId}:${i}:${type}:${minute}`;
-      const { data: row, error } = await supabase
-        .from("seen_events")
-        .insert({ event_key: key })
-        .select("event_key");
-      if (error || !row?.length) continue; // اتبعت قبل كده
-
-      const title = type === "yellow" ? "بطاقة صفرا" : type === "red" ? "بطاقة حمرا" : "هدف";
-      const player = (e.player as Ev)?.name ?? "";
-      const body = player ? `${title}: ${player} — ${minute}'` : `${title} — ${minute}'`;
-      const topic = type === "yellow" ? `team_${slug}_yc` : `team_${slug}`;
-
-      const push = await fetch(
-        `https://fcm.googleapis.com/v1/projects/${PROJECT_ID}/messages:send`,
-        {
-          method: "POST",
-          headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-          body: JSON.stringify({
-            message: {
-              topic,
-              notification: { title, body },
-              data: { match: matchId, type, minute },
-              android: { priority: "high", notification: { channel_id: "matches" } },
-            },
-          }),
-        },
-      );
-      if (push.ok) sent++;
+  async function send(msg: Msg): Promise<void> {
+    const push = await fetch(
+      `https://fcm.googleapis.com/v1/projects/${PROJECT_ID}/messages:send`,
+      {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          message: {
+            topic: msg.topic,
+            notification: { title: msg.title, body: msg.body },
+            data: msg.data,
+            android: { priority: "high", notification: { channel_id: "matches" } },
+          },
+        }),
+      },
+    );
+    if (push.ok) {
+      sent++;
+    } else {
+      failed++;
+      console.error(`fcm ${push.status}: ${(await push.text()).slice(0, 200)}`);
     }
   }
-  return Response.json({ ok: true, sent });
+
+  // بيحجز المفتاح الأول؛ لو موجود يبقى اتبعت قبل كده.
+  async function claim(key: string): Promise<boolean> {
+    const { data: row, error } = await supabase
+      .from("seen_events")
+      .insert({ event_key: key })
+      .select("event_key");
+    return !error && !!row?.length;
+  }
+
+  async function seen(key: string): Promise<boolean> {
+    const { data: row } = await supabase
+      .from("seen_events")
+      .select("event_key")
+      .eq("event_key", key)
+      .limit(1);
+    return !!row?.length;
+  }
+
+  for (const row of rows ?? []) {
+    const slug = String(row.slug ?? "");
+    const status = String(row.status ?? "").toUpperCase();
+    const entry = maps.get(slug);
+    if (!entry) {
+      unmapped++;
+      continue;
+    }
+    const scoreLine = row.home != null && row.away != null ? `${row.home}-${row.away}` : "";
+    const scoreAll = row.home != null && row.away != null
+      ? `${entry.home.name} ${row.home} - ${row.away} ${entry.away.name}`
+      : "";
+
+    // الأحداث: من المصدر نفسه، للمباريات اللي بتحصل دلوقتي بس.
+    if (LIVE.has(status)) {
+      polled++;
+      const detail = await pitch(`/matches/${entry.apiMatchId}/events`);
+      const list = ((detail ?? {}).events ?? []) as Ev[];
+      if (list.length) {
+        for (const e of list) {
+          const type = eventType(e);
+          const minute = minuteText(e);
+          const teamId = String(e.team_id ?? "");
+          const side = teamId && teamId === entry.apiHomeId
+            ? entry.home
+            : teamId && teamId === entry.apiAwayId
+            ? entry.away
+            : null;
+          if (!side) continue;
+          const evScore = e.score_home != null && e.score_away != null
+            ? `${e.score_home}-${e.score_away}`
+            : scoreLine;
+          const msg = message(type, side, minute, e, evScore, slug);
+          if (!msg) continue;
+          // مفتاح مستقر: نفس الحدث بنفس الدقيقة ونفس اللاعب، مهما اتقرا تاني.
+          const playerId = String(((e.player ?? {}) as Ev).id ?? "");
+          const onId = String(((e.sub_in_player ?? {}) as Ev).id ?? "");
+          const key = `${slug}:${type}:${minute}:${playerId}:${onId}`;
+          if (!(await claim(key))) continue;
+          await send(msg);
+        }
+      }
+    }
+
+    // الشوطين والنهاية من تغيّر الحالة، ومفتاحه السلَغ + الحالة.
+    if (status === "IN_PLAY") {
+      if (!(await seen(`${slug}:status:live`))) await claim(`${slug}:status:live`);
+      // الشوط التاني بس بعد ما نكون شفنا نهاية الأول.
+      if ((await seen(`${slug}:status:ht`)) && (await claim(`${slug}:status:2h`))) {
+        for (const side of [entry.home, entry.away]) {
+          await send({
+            title: "بداية الشوط الثاني",
+            body: scoreAll || side.name,
+            topic: `team_${side.slug}_2h`,
+            data: { match: slug, type: "status_2h", minute: "" },
+          });
+        }
+      }
+    } else if (status === "PAUSED") {
+      if (await claim(`${slug}:status:ht`)) {
+        for (const side of [entry.home, entry.away]) {
+          await send({
+            title: "نهاية الشوط الأول",
+            body: scoreAll || side.name,
+            topic: `team_${side.slug}_ht`,
+            data: { match: slug, type: "status_ht", minute: "" },
+          });
+        }
+      }
+    } else if (status === "FINISHED") {
+      const wasLive = (await seen(`${slug}:status:live`)) || (await seen(`${slug}:status:ht`));
+      if (wasLive && (await claim(`${slug}:status:ft`))) {
+        for (const side of [entry.home, entry.away]) {
+          await send({
+            title: "نهاية المباراة",
+            body: scoreAll || side.name,
+            topic: `team_${side.slug}_ft`,
+            data: { match: slug, type: "status_ft", minute: "" },
+          });
+        }
+      }
+    }
+  }
+
+  return Response.json({ ok: true, sent, failed, unmapped, polled });
 });
