@@ -6,6 +6,7 @@
 //
 // السر المطلوب: FCM_SERVICE_ACCOUNT (JSON حساب الخدمة من فايربيز).
 // اختياري: LK_EVENTS_URL لو مسار الأحداث اتغير.
+// السر التاني: PUSH_CRON_TOKEN — أي طلب من غير هيدر x-push-token مطابق بيرجع 403.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -92,10 +93,23 @@ async function teamSlugs(): Promise<Map<string, string>> {
   return map;
 }
 
+// الرابط مالوش أي قيمة من غير الهيدر ده: التوكن سر مش موجود في التطبيق،
+// والـ cron بس هو اللي عارفه (من Supabase Vault).
+function tokenOk(req: Request): boolean {
+  const want = Deno.env.get("PUSH_CRON_TOKEN");
+  if (!want) return false;
+  const got = req.headers.get("x-push-token") ?? "";
+  if (got.length !== want.length) return false;
+  let diff = 0;
+  for (let i = 0; i < want.length; i++) diff |= got.charCodeAt(i) ^ want.charCodeAt(i);
+  return diff === 0;
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST" && req.method !== "GET") {
     return new Response("method", { status: 405 });
   }
+  if (!tokenOk(req)) return new Response("forbidden", { status: 403 });
   const saRaw = Deno.env.get("FCM_SERVICE_ACCOUNT");
   if (!saRaw) return Response.json({ ok: false, error: "FCM_SERVICE_ACCOUNT missing" }, { status: 500 });
 
