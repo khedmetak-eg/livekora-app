@@ -120,7 +120,11 @@ class MatchScreen extends StatelessWidget {
           ],
           if (lineup != null) ...[
             const SizedBox(height: 12),
-            _LineupCard(lineup: lineup, match: match),
+            _LineupCard(
+              lineup: lineup,
+              match: match,
+              events: state.data?.eventsFor(slug) ?? const <MatchEvent>[],
+            ),
           ],
           if (match.summary.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -195,10 +199,17 @@ class MatchScreen extends StatelessWidget {
 
 /// كارت التشكيل: تابين للفريقين، ملعب للفريق اللي مختار، والبدلاء تحته.
 class _LineupCard extends StatefulWidget {
-  const _LineupCard({required this.lineup, required this.match});
+  const _LineupCard({
+    required this.lineup,
+    required this.match,
+    this.events = const [],
+  });
 
   final Lineup lineup;
   final MatchItem match;
+
+  /// أحداث المباراة كلها، والكارت بيفلتر منها الجهة اللي بتترسم.
+  final List<MatchEvent> events;
 
   @override
   State<_LineupCard> createState() => _LineupCardState();
@@ -214,6 +225,12 @@ class _LineupCardState extends State<_LineupCard> {
     final current = _side == 0 ? lineup.home : lineup.away;
     final team = _side == 0 ? match.homeAr : match.awayAr;
     final canPitch = current.hasPitch;
+    final sideEvents = widget.events.where((e) => e.side == (_side == 0 ? 'home' : 'away')).toList();
+    // البدلاء اللي دخلوا: سهم أزرق طالع جنب اسمهم في القايمة.
+    final cameOn = <String, MatchEvent>{
+      for (final e in sideEvents)
+        if (e.isSub && e.onId.isNotEmpty) e.onId: e,
+    };
 
     return Card(
       child: Padding(
@@ -242,7 +259,11 @@ class _LineupCardState extends State<_LineupCard> {
             if (canPitch)
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: TeamPitch(starters: current.starters, formation: current.formation),
+                child: TeamPitch(
+                  starters: current.starters,
+                  formation: current.formation,
+                  events: sideEvents,
+                ),
               )
             else ...[
               Row(
@@ -277,7 +298,7 @@ class _LineupCardState extends State<_LineupCard> {
               const SizedBox(height: 8),
               Text('البدلاء', style: Brand.t(11.5, weight: FontWeight.w700, color: Brand.muted)),
               const SizedBox(height: 2),
-              ...current.subs.map((p) => _playerRow(p, muted: true)),
+              ...current.subs.map((p) => _playerRow(p, muted: true, onEvent: cameOn[p.id])),
             ],
             const SizedBox(height: 12),
             Text(
@@ -327,7 +348,7 @@ class _LineupCardState extends State<_LineupCard> {
   }
 
   /// لاعب واحد في القايمة: رقم القميص في خانة ثابتة، والاسم لاتيني زي ما وصل.
-  Widget _playerRow(LineupPlayer p, {bool muted = false}) {
+  Widget _playerRow(LineupPlayer p, {bool muted = false, MatchEvent? onEvent}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -341,6 +362,16 @@ class _LineupCardState extends State<_LineupCard> {
               style: Brand.t(11.5, weight: FontWeight.w700, color: Brand.muted),
             ),
           ),
+          if (onEvent != null) ...[
+            const Icon(Icons.arrow_upward, size: 11, color: Color(0xFF1E88E5)),
+            const SizedBox(width: 2),
+            Text(
+              onEvent.minute,
+              textDirection: TextDirection.ltr,
+              style: Brand.t(10, weight: FontWeight.w700, color: const Color(0xFF1E88E5)),
+            ),
+            const SizedBox(width: 4),
+          ],
           const SizedBox(width: 4),
           Expanded(
             child: Text(

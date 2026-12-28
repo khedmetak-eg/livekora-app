@@ -312,6 +312,7 @@ class SiteSettings {
 /// لاعب في التشكيل: الاسم زي ما وصل من المصدر (لاتيني)، ورقم القميص.
 class LineupPlayer {
   LineupPlayer({
+    this.id = '',
     required this.name,
     required this.shirt,
     required this.captain,
@@ -319,6 +320,10 @@ class LineupPlayer {
     this.x,
     this.y,
   });
+
+  /// معرّف اللاعب عند المصدر. بيه بنربط أحداث المباراة (هدف، إنذار، تبديل)
+  /// باللاعب على الملعب، مش بالاسم.
+  final String id;
 
   final String name;
   final String shirt;
@@ -335,6 +340,7 @@ class LineupPlayer {
   bool get hasSpot => x != null && y != null;
 
   factory LineupPlayer.fromJson(Map<String, dynamic> j) => LineupPlayer(
+        id: _s(j['id']),
         name: _s(j['name']),
         shirt: _s(j['shirt']),
         captain: j['captain'] == true,
@@ -404,6 +410,45 @@ class Lineup {
   }
 }
 
+/// حدث واحد في المباراة: هدف، ركلة جزاء، هدف عكسي، إنذار، طرد، أو تبديل.
+///
+/// المعرّف بيربط الحدث باللاعب المرسوم على الملعب. مفيش حدث = مفيش ماركر،
+/// ومفيش ماركر فاضي على لاعب ملوش حاجة.
+class MatchEvent {
+  MatchEvent({
+    required this.type,
+    required this.side,
+    required this.minute,
+    this.playerId = '',
+    this.offId = '',
+    this.onId = '',
+  });
+
+  /// goal أو penalty أو own أو yellow أو red أو sub.
+  final String type;
+  final String side;
+
+  /// الدقيقة زي ما المصدر صاغها، زي «90+1». مش بنحسبها من جديد.
+  final String minute;
+
+  final String playerId;
+  final String offId;
+  final String onId;
+
+  bool get isGoal => type == 'goal' || type == 'penalty' || type == 'own';
+  bool get isCard => type == 'yellow' || type == 'red';
+  bool get isSub => type == 'sub';
+
+  factory MatchEvent.fromJson(Map<String, dynamic> j) => MatchEvent(
+        type: _s(j['t']),
+        side: _s(j['side']),
+        minute: _s(j['m']),
+        playerId: _s(j['pid']),
+        offId: _s(j['off']),
+        onId: _s(j['on']),
+      );
+}
+
 class AppData {
   AppData({
     required this.generatedAt,
@@ -418,6 +463,7 @@ class AppData {
     required this.season,
     required this.source,
     this.lineups = const {},
+    this.events = const {},
     this.days = const {},
     this.coverageFrom = '',
     this.coverageTo = '',
@@ -440,6 +486,12 @@ class AppData {
   final Map<String, Lineup> lineups;
 
   Lineup? lineupFor(String slug) => lineups[slug];
+
+  /// أحداث كل مباراة: {'maritimo-sp-braga-2026-12-28': [MatchEvent]}.
+  /// مباراة من غير أحداث مش موجودة هنا، والملعب بيرسم زي ما هو.
+  final Map<String, List<MatchEvent>> events;
+
+  List<MatchEvent> eventsFor(String slug) => events[slug] ?? const <MatchEvent>[];
 
   /// كل يوم ومعاه مبارياته: {'2026-12-28': [...]}. التنقل بين الأيام بيقرا من
   /// هنا على طول، من غير أي طلب نت.
@@ -545,6 +597,22 @@ class AppData {
             if (value is Map) {
               final lineup = Lineup.fromJson(Map<String, dynamic>.from(value));
               if (!lineup.isEmpty) out['$key'] = lineup;
+            }
+          });
+        }
+        return out;
+      }(),
+      events: () {
+        final raw = j['events'];
+        final out = <String, List<MatchEvent>>{};
+        if (raw is Map) {
+          raw.forEach((key, value) {
+            if (value is List) {
+              final list = value
+                  .whereType<Map>()
+                  .map((e) => MatchEvent.fromJson(Map<String, dynamic>.from(e)))
+                  .toList();
+              if (list.isNotEmpty) out['$key'] = list;
             }
           });
         }

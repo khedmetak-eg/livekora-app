@@ -13,10 +13,15 @@ class TeamPitch extends StatelessWidget {
     super.key,
     required this.starters,
     required this.formation,
+    this.events = const [],
   });
 
   final List<LineupPlayer> starters;
   final String formation;
+
+  /// أحداث الفريق ده بس (الجهة اللي بتترسم). اللاعب اللي ملوش حدث مالوش
+  /// ماركر خالص — مفيش دايرة فاضية ولا نقطة بديلة.
+  final List<MatchEvent> events;
 
   @override
   Widget build(BuildContext context) {
@@ -62,19 +67,69 @@ class TeamPitch extends StatelessWidget {
     const chipW = 62.0;
     const chipH = 74.0;
 
-    return starters.where((p) => p.hasSpot).map((p) {
+    // الأحداث مربوطة بمعرّف اللاعب: الهدف والكارت على اللاعب نفسه، والتبديل
+    // على اللاعب اللي خرج (السهم الطالع).
+    final byPlayer = <String, List<MatchEvent>>{};
+    for (final e in events) {
+      final id = e.isSub ? e.offId : e.playerId;
+      if (id.isEmpty) continue;
+      (byPlayer[id] ??= <MatchEvent>[]).add(e);
+    }
+
+    final out = <Widget>[];
+    for (final p in starters.where((p) => p.hasSpot)) {
       // y عرض الملعب: 0 على خط التماس اليمين، 1 على الشمال.
       final cx = pad + (1 - p.y!.clamp(0.0, 1.0).toDouble()) * innerW;
       // x العمق: 0 عند مرمى الفريق (تحت)، 1 عند مرمى الخصم (فوق).
       final cy = height - pad - p.x!.clamp(0.0, 1.0).toDouble() * innerH;
-      return Positioned(
+      out.add(Positioned(
         left: (cx - chipW / 2).clamp(0.0, width - chipW).toDouble(),
         top: (cy - chipH / 2).clamp(0.0, height - chipH).toDouble(),
         width: chipW,
         height: chipH,
         child: _PlayerChip(player: p),
-      );
-    }).toList();
+      ));
+      final pills = _pills(byPlayer[p.id] ?? const <MatchEvent>[]);
+      if (pills.isEmpty) continue;
+      // الماركرز جنب الدايرة، وعلى الشمال لو اللاعب قريب من حرف الملعب.
+      const pillH = 14.0;
+      const pillW = 34.0;
+      final onRight = cx + 20 + pillW < width - 2;
+      out.add(Positioned(
+        left: (onRight ? cx + 19 : cx - 19 - pillW).clamp(0.0, width - pillW).toDouble(),
+        top: (cy - (pills.length * pillH) / 2).clamp(0.0, height - pills.length * pillH).toDouble(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: onRight ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+          children: pills,
+        ),
+      ));
+    }
+    return out;
+  }
+
+  /// ماركرات اللاعب: كل هدف ماركره بدقيقته، والكارت، والتبديل. أكتر من
+  /// هدفين بيبقى ماركر واحد عليه العدد عشان يفضل مقروء على 360.
+  List<Widget> _pills(List<MatchEvent> evs) {
+    if (evs.isEmpty) return const [];
+    final goals = evs.where((e) => e.isGoal).toList();
+    final cards = evs.where((e) => e.isCard).toList();
+    final subs = evs.where((e) => e.isSub).toList();
+    final pills = <Widget>[];
+    if (goals.length > 2) {
+      pills.add(_Marker(kind: 'goal', minute: goals.last.minute, count: goals.length));
+    } else {
+      for (final g in goals) {
+        pills.add(_Marker(kind: g.type, minute: g.minute));
+      }
+    }
+    for (final c in cards) {
+      pills.add(_Marker(kind: c.type, minute: c.minute));
+    }
+    for (final s in subs) {
+      pills.add(_Marker(kind: 'sub', minute: s.minute));
+    }
+    return pills;
   }
 }
 
@@ -243,4 +298,53 @@ class _PitchPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// ماركر حدث واحد جنب اللاعب: أيقونة صغيرة والدقيقة.
+///
+/// هدف = كورة بيضا، ركلة جزاء = كورة بعلامة P، هدف عكسي = كورة حمرا،
+/// إنذار = مربع أصفر، طرد = مربع أحمر، تبديل خارج = سهم أحمر لتحت.
+class _Marker extends StatelessWidget {
+  const _Marker({required this.kind, required this.minute, this.count = 0});
+
+  final String kind;
+  final String minute;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final (IconData icon, Color color) = switch (kind) {
+      'goal' => (Icons.sports_soccer, Colors.white),
+      'penalty' => (Icons.sports_soccer, const Color(0xFFFFD54F)),
+      'own' => (Icons.sports_soccer, const Color(0xFFFF6B6B)),
+      'yellow' => (Icons.square_rounded, const Color(0xFFFFC107)),
+      'red' => (Icons.square_rounded, const Color(0xFFE53935)),
+      'subOn' => (Icons.arrow_upward, const Color(0xFF64B5F6)),
+      _ => (Icons.arrow_downward, const Color(0xFFFF6B6B)),
+    };
+    final label = count > 1 ? '×$count' : (kind == 'penalty' ? 'P $minute' : minute);
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+      decoration: BoxDecoration(
+        color: const Color(0xE61F2A24),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        textDirection: TextDirection.ltr,
+        children: [
+          Icon(icon, size: 9, color: color),
+          if (label.isNotEmpty) ...[
+            const SizedBox(width: 2),
+            Text(
+              label,
+              textDirection: TextDirection.ltr,
+              style: Brand.t(8, weight: FontWeight.w800, color: Colors.white, height: 1.1),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

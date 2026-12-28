@@ -273,6 +273,57 @@ def lineups() -> dict[str, dict]:
     return out
 
 
+def match_events() -> dict[str, list[dict]]:
+    """أحداث كل مباراة: أهداف، إنذارات، وتبديلات — مربوطة بمعرّف اللاعب.
+
+    الملف بيغطي نافذة أوسع من التشكيلات، فمعظم المباريات هنا مفيهاش تشكيل.
+    بنخزّن الحدث بمعرّف اللاعب بس، والاسم والصورة بييجوا من التشكيل وقت
+    الرسم، فمفيش ماركر على لاعب مش مرسوم على الملعب.
+
+    الهدف العكسي: الملف بيحط side للفريق اللي اتحسبله الهدف، واللاعب بتاع
+    الفريق التاني. بنقلبها هنا عشان الماركر يقع على اللاعب اللي دخّلها في
+    مرماه، مش على الفريق اللي استفاد.
+
+    الدقيقة بناخدها زي ما هي مصيغة (display_minute) ومش بنعيد حسابها، عشان
+    «90+1» تفضل زي ما المصدر كتبها.
+    """
+    data = fetch_json("/data/match-events.json") or {}
+    out: dict[str, list[dict]] = {}
+    for slug, match in (data.get("matches") or {}).items():
+        events: list[dict] = []
+        for e in (match.get("events") or []):
+            if not isinstance(e, dict):
+                continue
+            kind = str(e.get("type") or "")
+            side = "home" if e.get("side") == "home" else "away"
+            minute = str(e.get("display_minute") or e.get("minute") or "").strip()
+            if kind == "substitution":
+                off = str((e.get("off") or {}).get("id") or "")
+                on = str((e.get("on") or {}).get("id") or "")
+                if not off and not on:
+                    continue
+                events.append({
+                    "t": "sub",
+                    "side": side,
+                    "m": minute,
+                    "off": off,
+                    "on": on,
+                })
+                continue
+            player = str((e.get("player") or {}).get("id") or "")
+            if not player:
+                continue
+            if kind == "own_goal":
+                side = "away" if side == "home" else "home"
+                kind = "own"
+            elif kind not in ("goal", "penalty", "yellow", "red"):
+                continue
+            events.append({"t": kind, "side": side, "m": minute, "pid": player})
+        if events:
+            out[str(slug)] = events
+    return out
+
+
 def _image_url(raw) -> str:
     """رابط صورة اللاعب كامل، حتى لو الموقع بعته نسبي.
 
@@ -309,6 +360,7 @@ def _lineup_player(raw) -> dict:
     except (TypeError, ValueError):
         on_pitch = False
     return {
+        "id": str(raw.get("id") or "").strip(),
         "name": str(raw.get("name") or "").strip(),
         "shirt": "" if raw.get("shirt") in (None, "") else str(raw.get("shirt")).strip(),
         "captain": raw.get("captain") is True,
@@ -542,6 +594,7 @@ def main() -> int:
         news = []
 
     lineups_map = lineups()
+    events_map = match_events()
 
     data = {
         "generated_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
@@ -559,6 +612,7 @@ def main() -> int:
         "leagues": leagues,
         "news": news,
         "lineups": lineups_map,
+        "events": events_map,
         "counts": {
             "matches": len(matches),
             "days": len(days),
@@ -566,6 +620,7 @@ def main() -> int:
             "teams": len(teams),
             "news": len(news),
             "lineups": len(lineups_map),
+            "events": len(events_map),
         },
     }
 
