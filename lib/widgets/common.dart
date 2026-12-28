@@ -270,8 +270,8 @@ class MatchCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              if (watchChannel != null && watchChannel!.isNotEmpty)
+              if (watchChannel != null && watchChannel!.isNotEmpty) ...[
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     const Icon(Icons.tv_outlined, size: 16, color: Brand.green),
@@ -285,8 +285,9 @@ class MatchCard extends StatelessWidget {
                       ),
                     ),
                   ],
-                )
-              else
+                ),
+              ] else if (!match.played) ...[
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     const Icon(Icons.schedule, size: 15, color: Brand.amber),
@@ -297,6 +298,7 @@ class MatchCard extends StatelessWidget {
                     ),
                   ],
                 ),
+              ],
             ],
           ),
         ),

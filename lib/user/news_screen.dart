@@ -99,7 +99,7 @@ class _NewsCard extends StatelessWidget {
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        'المصدر: ${item.sourceName}',
+                        item.sourceName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Brand.t(11, color: Brand.muted),

@@ -77,7 +77,10 @@ class MatchScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    channel ?? 'لسه متحددتش. أول ما تتحدد هتظهر هنا.',
+                    channel ??
+                        (match.played
+                            ? 'مش متسجلة عندنا.'
+                            : 'لسه متحددتش. أول ما تتحدد هتظهر هنا.'),
                     style: Brand.t(15, weight: FontWeight.w800, height: 1.6),
                   ),
                   const SizedBox(height: 6),
