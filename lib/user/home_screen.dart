@@ -171,7 +171,7 @@ class _HomeTabState extends State<HomeTab> {
               const SizedBox(height: 18),
               Center(
                 child: Text(
-                  'المصدر: ${data.source}\nالموسم ${data.season} · التطبيق نسخة ${AppConfig.appVersion}',
+                  'الموسم ${data.season} · التطبيق نسخة ${AppConfig.appVersion}',
                   textAlign: TextAlign.center,
                   style: Brand.t(11, color: Brand.muted),
                 ),

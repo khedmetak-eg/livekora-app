@@ -112,10 +112,6 @@ class MatchScreen extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 14),
-          Center(
-            child: Text('بيانات النتائج: football-data.co.uk', style: Brand.t(11, color: Brand.muted)),
-          ),
         ],
       ),
     );

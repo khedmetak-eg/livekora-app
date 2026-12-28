@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
-
 import '../app_scope.dart';
 import '../core/brand.dart';
 import '../core/format.dart';
@@ -91,23 +89,6 @@ class _NewsCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: Brand.t(13, color: Brand.ink2, height: 1.8),
               ),
-              if (item.sourceName.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Icon(Icons.link, size: 13, color: Brand.muted),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        item.sourceName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Brand.t(11, color: Brand.muted),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
             ],
           ),
         ),
@@ -140,13 +121,6 @@ class NewsDetailScreen extends StatelessWidget {
                 p,
                 style: Brand.t(14.5, color: Brand.ink2, height: 1.95),
               ),
-            ),
-          const SizedBox(height: 12),
-          if (item.sourceUrl.isNotEmpty)
-            OutlinedButton.icon(
-              onPressed: () => launchUrl(Uri.parse(item.sourceUrl), mode: LaunchMode.externalApplication),
-              icon: const Icon(Icons.open_in_new, size: 16),
-              label: Text(item.sourceName.isEmpty ? 'المصدر' : item.sourceName),
             ),
         ],
       ),
