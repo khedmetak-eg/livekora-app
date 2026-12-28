@@ -303,6 +303,77 @@ class SiteSettings {
   }
 }
 
+/// لاعب في التشكيل: الاسم زي ما وصل من المصدر (لاتيني)، ورقم القميص.
+class LineupPlayer {
+  LineupPlayer({required this.name, required this.shirt, required this.captain});
+
+  final String name;
+  final String shirt;
+  final bool captain;
+
+  factory LineupPlayer.fromJson(Map<String, dynamic> j) => LineupPlayer(
+        name: _s(j['name']),
+        shirt: _s(j['shirt']),
+        captain: j['captain'] == true,
+      );
+}
+
+/// تشكيل فريق واحد: الخطة، المدرب، الأساسيين، والبدلاء.
+class LineupSide {
+  LineupSide({
+    required this.formation,
+    required this.coach,
+    required this.confirmed,
+    required this.starters,
+    required this.subs,
+  });
+
+  final String formation;
+  final String coach;
+
+  /// المصدر أكّد التشكيل ولا لأ. مش مؤكد = تشكيل متوقع، وده اللي بيظهر
+  /// جنبه «متوقع» في صفحة المباراة.
+  final bool confirmed;
+  final List<LineupPlayer> starters;
+  final List<LineupPlayer> subs;
+
+  bool get predicted => !confirmed;
+  bool get isEmpty => starters.isEmpty && subs.isEmpty;
+
+  factory LineupSide.fromJson(Map<String, dynamic> j) {
+    List<LineupPlayer> players(String key) => ((j[key] as List?) ?? const [])
+        .map((e) => LineupPlayer.fromJson(Map<String, dynamic>.from(e as Map)))
+        .where((p) => p.name.isNotEmpty)
+        .toList();
+    return LineupSide(
+      formation: _s(j['formation']),
+      coach: _s(j['coach']),
+      confirmed: j['confirmed'] == true,
+      starters: players('starters'),
+      subs: players('subs'),
+    );
+  }
+}
+
+/// تشكيل المباراة: الفريقين. مفيش تشكيل = مش موجودة خالص.
+class Lineup {
+  Lineup({required this.home, required this.away});
+
+  final LineupSide home;
+  final LineupSide away;
+
+  bool get isEmpty => home.isEmpty && away.isEmpty;
+
+  factory Lineup.fromJson(Map<String, dynamic> j) {
+    Map<String, dynamic> side(String key) =>
+        (j[key] is Map) ? Map<String, dynamic>.from(j[key] as Map) : <String, dynamic>{};
+    return Lineup(
+      home: LineupSide.fromJson(side('home')),
+      away: LineupSide.fromJson(side('away')),
+    );
+  }
+}
+
 class AppData {
   AppData({
     required this.generatedAt,
@@ -316,6 +387,7 @@ class AppData {
     required this.counts,
     required this.season,
     required this.source,
+    this.lineups = const {},
     this.days = const {},
     this.coverageFrom = '',
     this.coverageTo = '',
@@ -332,6 +404,12 @@ class AppData {
   final Map<String, int> counts;
   final String season;
   final String source;
+
+  /// تشكيل كل مباراة عندها تشكيل: {'maritimo-sp-braga-2026-12-28': Lineup}.
+  /// المباريات اللي مفيهاش تشكيل مش موجودة هنا، فالصفحة ما بتعرضش قسم فاضي.
+  final Map<String, Lineup> lineups;
+
+  Lineup? lineupFor(String slug) => lineups[slug];
 
   /// كل يوم ومعاه مبارياته: {'2026-12-28': [...]}. التنقل بين الأيام بيقرا من
   /// هنا على طول، من غير أي طلب نت.
@@ -429,6 +507,19 @@ class AppData {
       news: ((j['news'] as List?) ?? const [])
           .map((e) => NewsItem.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
+      lineups: () {
+        final raw = j['lineups'];
+        final out = <String, Lineup>{};
+        if (raw is Map) {
+          raw.forEach((key, value) {
+            if (value is Map) {
+              final lineup = Lineup.fromJson(Map<String, dynamic>.from(value));
+              if (!lineup.isEmpty) out['$key'] = lineup;
+            }
+          });
+        }
+        return out;
+      }(),
       counts: countsRaw.map((k, v) => MapEntry(k, _i(v) ?? 0)),
       season: _s(j['season']),
       source: _s(j['source']),

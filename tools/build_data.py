@@ -239,6 +239,51 @@ def match_detail(slug: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def lineups() -> dict[str, dict]:
+    """تشكيل كل مباراة من ملف الموقع، مفتاحه سلَغ المباراة.
+
+    بناخد اللي التطبيق بيعرضه بس: الخطة، المدرب، تأكيد التشكيل، الأساسيين
+    والبدلاء. مفيش مباراة عندها تشكيل = مش موجودة في الخريطة خالص، عشان
+    التطبيق ما يعرضش قسم فاضي.
+    """
+    data = fetch_json("/data/lineups.json") or {}
+    out: dict[str, dict] = {}
+    for slug, item in (data.get("matches") or {}).items():
+        if not isinstance(item, dict):
+            continue
+        sides: dict[str, dict] = {}
+        for side in ("home", "away"):
+            raw = item.get(side) or {}
+            if not isinstance(raw, dict):
+                continue
+            starters = [p for p in (_lineup_player(x) for x in (raw.get("starters") or [])) if p["name"]]
+            subs = [p for p in (_lineup_player(x) for x in (raw.get("subs") or [])) if p["name"]]
+            if not starters and not subs:
+                continue
+            sides[side] = {
+                "formation": (raw.get("formation") or "").strip(),
+                "coach": (raw.get("coach") or "").strip(),
+                "confirmed": raw.get("confirmed") is True,
+                "lineup_type": (raw.get("lineup_type") or "").strip(),
+                "starters": starters,
+                "subs": subs,
+            }
+        if sides:
+            out[str(slug)] = sides
+    return out
+
+
+def _lineup_player(raw) -> dict:
+    """لاعب واحد: الاسم زي ما وصل، رقم القميص، وشريط الكابتن."""
+    if not isinstance(raw, dict):
+        return {"name": "", "shirt": "", "captain": False}
+    return {
+        "name": str(raw.get("name") or "").strip(),
+        "shirt": "" if raw.get("shirt") in (None, "") else str(raw.get("shirt")).strip(),
+        "captain": raw.get("captain") is True,
+    }
+
+
 def fixture_matches() -> list[dict]:
     """المباريات من ملف الموقع: النتائج القريبة والمباريات الجاية."""
     data = fetch_json("/data/fixtures.json") or {}
@@ -462,6 +507,8 @@ def main() -> int:
         print(f"news: {exc}", file=sys.stderr)
         news = []
 
+    lineups_map = lineups()
+
     data = {
         "generated_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "site": "https://khedmetak-eg.github.io/livekora/",
@@ -477,12 +524,14 @@ def main() -> int:
         "days": days,
         "leagues": leagues,
         "news": news,
+        "lineups": lineups_map,
         "counts": {
             "matches": len(matches),
             "days": len(days),
             "leagues": len(leagues),
             "teams": len(teams),
             "news": len(news),
+            "lineups": len(lineups_map),
         },
     }
 
@@ -494,7 +543,7 @@ def main() -> int:
     size = os.path.getsize(os.path.join(ROOT, "data", "data.json")) / 1024
     print(
         f"data.json: {len(on(today_iso))} today, {len(matches)} matches on {len(days)} days "
-        f"({coverage['from']} → {coverage['to']}), {len(leagues)} leagues, {len(news)} news, "
+        f"({coverage['from']} → {coverage['to']}), {len(leagues)} leagues, {len(news)} news, {len(lineups_map)} lineups, "
         f"{size:.0f} KB"
     )
     return 0
