@@ -106,6 +106,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // البيانات بتوصل بعد فتح الشاشة، فالقايمة بتتبني هنا كل مرة عشان متفضلش فاضية.
+    final teams = _teamsFrom(AppScope.of(context).data);
+    if (!_loading && teams.length != _all.length) {
+      _all = teams;
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text('الإشعارات', style: Brand.t(15, weight: FontWeight.w700)),

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../core/brand.dart';
@@ -29,6 +30,8 @@ class _ShellScreenState extends State<ShellScreen> {
     // أول فتح: إذن الإشعارات مرة واحدة، وبعده اختيار الفريق. لو رفض الإذن
     // مش بنسأل تاني ولا بنزن عليه في كل فتحة.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // الإشعارات على أندرويد بس، فمش بنعرض الشاشة على الويب أصلًا.
+      if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
       final push = PushService.instance;
       if (await push.askedBefore()) return;
       await push.askPermission();
