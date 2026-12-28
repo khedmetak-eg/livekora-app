@@ -269,7 +269,8 @@ class MatchScreen extends StatelessWidget {
     );
   }
 
-  /// سطر معلومة واحدة: العنوان، وبعده القيمة. مفيش سطر من غير قيمة.  Widget _infoRow(String label, String value) {
+  /// سطر معلومة واحدة: العنوان، وبعده القيمة. مفيش سطر من غير قيمة.
+  Widget _infoRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
