@@ -152,8 +152,7 @@ class _MatchesView extends StatelessWidget {
             child: MatchCard(
               match: m,
               watchChannel: state.channelFor(m.slug),
-              watchUrl: state.watchUrlFor(m.slug),
-              onTap: () => Navigator.of(context).push(
+                    onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => MatchScreen(slug: m.slug, fallback: m)),
               ),
             ),

@@ -199,7 +199,6 @@ class _HomeTabState extends State<HomeTab> {
         match: m,
         showDay: showDay,
         watchChannel: state.channelFor(m.slug),
-        watchUrl: state.watchUrlFor(m.slug),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => MatchScreen(slug: m.slug, fallback: m)),
         ),

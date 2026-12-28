@@ -152,18 +152,14 @@ class MatchCard extends StatelessWidget {
     required this.match,
     this.onTap,
     this.watchChannel,
-    this.watchUrl,
     this.showDay = true,
   });
 
   final MatchItem match;
   final VoidCallback? onTap;
 
-  /// اسم القناة اللي المباراة هتتذاع عليها (من جدول الروابط في الموقع).
+  /// اسم القناة الناقلة — معلومة بس، مفيش أي رابط أو زرار مشاهدة في التطبيق.
   final String? watchChannel;
-
-  /// رابط المشاهدة الرسمي بعد حل الاسم من مكتبة القنوات.
-  final String? watchUrl;
 
   /// شريحة اليوم على الكارت. بتتقفل في شاشة يوم واحد (التاريخ مكتوب فوق).
   final bool showDay;
@@ -269,15 +265,11 @@ class MatchCard extends StatelessWidget {
               if (watchChannel != null && watchChannel!.isNotEmpty)
                 Row(
                   children: [
-                    Icon(
-                      watchUrl == null ? Icons.tv_outlined : Icons.play_circle_outline,
-                      size: 16,
-                      color: Brand.green,
-                    ),
+                    const Icon(Icons.tv_outlined, size: 16, color: Brand.green),
                     const SizedBox(width: 5),
                     Expanded(
                       child: Text(
-                        'شاهد على $watchChannel',
+                        'القناة الناقلة: $watchChannel',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Brand.t(12, weight: FontWeight.w700, color: Brand.green),

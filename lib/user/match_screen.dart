@@ -22,7 +22,6 @@ class MatchScreen extends StatelessWidget {
       return Scaffold(appBar: AppBar(), body: const Center(child: Text('المباراة مش موجودة.')));
     }
     final channel = state.channelFor(slug);
-    final url = state.watchUrlFor(slug);
 
     return Scaffold(
       appBar: AppBar(title: Text(match.league, style: Brand.t(15, weight: FontWeight.w700))),
@@ -73,37 +72,21 @@ class MatchScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.live_tv, size: 18, color: Brand.green),
+                      const Icon(Icons.tv_outlined, size: 18, color: Brand.green),
                       const SizedBox(width: 6),
-                      Text('المشاهدة الرسمية', style: Brand.t(14, weight: FontWeight.w800)),
+                      Text('القناة الناقلة', style: Brand.t(14, weight: FontWeight.w800)),
                     ],
                   ),
                   const SizedBox(height: 8),
-                  if (channel == null)
-                    Text(
-                      'سيتم الإعلان عن القناة. أول ما تتحدد هتظهر هنا.',
-                      style: Brand.t(13, color: Brand.muted, height: 1.7),
-                    )
-                  else ...[
-                    Text('شاهد على $channel', style: Brand.t(15, weight: FontWeight.w800)),
-                    const SizedBox(height: 10),
-                    if (url == null)
-                      Text(
-                        'القناة متسجلة، والرابط الرسمي هيتحط في مكتبة القنوات ويظهر هنا لوحده.',
-                        style: Brand.t(12, color: Brand.muted, height: 1.7),
-                      )
-                    else
-                      FilledButton.icon(
-                        onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-                        icon: const Icon(Icons.open_in_new, size: 18),
-                        label: const Text('افتح رابط المشاهدة'),
-                      ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'الرابط بيتفتح على القناة أو المنصة صاحبة الحقوق. التطبيق مابيعرضش فيديو ولا بث غير مرخّص.',
-                      style: Brand.t(11, color: Brand.muted, height: 1.6),
-                    ),
-                  ],
+                  Text(
+                    channel ?? 'لسه متحددتش. أول ما تتحدد هتظهر هنا.',
+                    style: Brand.t(15, weight: FontWeight.w800, height: 1.6),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'القناة معلومة بس. التطبيق مابيعرضش ولا بيوصّل لأي بث.',
+                    style: Brand.t(11, color: Brand.muted, height: 1.6),
+                  ),
                 ],
               ),
             ),
