@@ -607,7 +607,6 @@ def main() -> int:
         "yesterday": on(yesterday),
         "tomorrow": on(tomorrow),
         "recent": played[:40],
-        "live": live_rows,
         "days": days,
         "leagues": leagues,
         "news": news,

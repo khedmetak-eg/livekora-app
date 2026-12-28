@@ -42,6 +42,7 @@ class MatchItem {
     this.referee = '',
     this.round = '',
     this.venue = '',
+    this.live = false,
   });
 
   final String slug;
@@ -64,7 +65,34 @@ class MatchItem {
   final String round;
   final String venue;
 
+  /// بتتحدد وقت التشغيل من live.json، مش من الملف المبني.
+  final bool live;
+
   bool get played => hg != null && ag != null;
+
+  /// نسخة بالحالة والنتيجة الجديدة، وباقي الحقول زي ما هي.
+  MatchItem withLive({required bool live, String? status, int? hg, int? ag}) => MatchItem(
+        slug: slug,
+        date: date,
+        time: time,
+        leagueSlug: leagueSlug,
+        league: league,
+        homeAr: homeAr,
+        awayAr: awayAr,
+        status: status ?? this.status,
+        hg: hg ?? this.hg,
+        ag: ag ?? this.ag,
+        summary: summary,
+        stats: stats,
+        homeCrest: homeCrest,
+        awayCrest: awayCrest,
+        homeSlug: homeSlug,
+        awaySlug: awaySlug,
+        referee: referee,
+        round: round,
+        venue: venue,
+        live: live,
+      );
   bool get isToday => status == 'today';
 
   String get scoreLine => played ? '$hg - $ag' : '';
@@ -449,6 +477,44 @@ class MatchEvent {
       );
 }
 
+/// حالة المباراة الحقيقية دلوقتي، من live.json اللي الموقع بيحدثه كل خمس
+/// دقايق. الملف المبني (data.json) بيقول المواعيد والتشكيلات، والملف ده بيقول
+/// مين بيلعب دلوقتي والنتيجة.
+class LiveState {
+  const LiveState({required this.status, this.home, this.away});
+
+  final String status;
+  final int? home;
+  final int? away;
+
+  bool get inPlay => const {
+        'IN_PLAY',
+        'PAUSED',
+        'EXTRA_TIME',
+        'PENALTY_SHOOTOUT',
+        'LIVE',
+      }.contains(status.toUpperCase());
+
+  bool get finished => status.toUpperCase() == 'FINISHED';
+
+  factory LiveState.fromJson(Map<String, dynamic> j) {
+    final score = j['score'];
+    int? pick(String k) {
+      final v = j[k] ?? (score is Map ? score[k] : null);
+      if (v is int) return v;
+      if (v is num) return v.toInt();
+      if (v is String) return int.tryParse(v);
+      return null;
+    }
+
+    return LiveState(
+      status: _s(j['status']).toUpperCase(),
+      home: pick('home'),
+      away: pick('away'),
+    );
+  }
+}
+
 class AppData {
   AppData({
     required this.generatedAt,
@@ -484,6 +550,71 @@ class AppData {
   /// تشكيل كل مباراة عندها تشكيل: {'maritimo-sp-braga-2026-12-28': Lineup}.
   /// المباريات اللي مفيهاش تشكيل مش موجودة هنا، فالصفحة ما بتعرضش قسم فاضي.
   final Map<String, Lineup> lineups;
+
+  /// بيركب الحالة الحية فوق البيانات المبنية: نفس المباريات، بحالة ونتيجة
+  /// محدثة، وعلامة "مباشر" للعرض.
+  AppData mergeLive(Map<String, LiveState> live) {
+    if (live.isEmpty) return this;
+
+    MatchItem one(MatchItem m) {
+      final st = live[m.slug];
+      if (st == null) return m;
+      final playing = st.inPlay;
+      return m.withLive(
+        live: playing,
+        status: playing ? 'live' : (st.finished ? 'done' : m.status),
+        hg: st.home,
+        ag: st.away,
+      );
+    }
+
+    List<MatchItem> many(List<MatchItem> src) => src.map(one).toList();
+
+    return AppData(
+      generatedAt: generatedAt,
+      today: many(today),
+      yesterday: many(yesterday),
+      tomorrow: many(tomorrow),
+      recent: many(recent),
+      live: liveRows(mergeList: live),
+      leagues: leagues,
+      news: news,
+      counts: counts,
+      season: season,
+      source: source,
+      lineups: lineups,
+      events: events,
+      days: {
+        for (final e in days.entries) e.key: many(e.value),
+      },
+      coverageFrom: coverageFrom,
+      coverageTo: coverageTo,
+    );
+  }
+
+  /// صفوف الشريط المباشر، محسوبة من الحالة الحية مش من الملف المبني.
+  List<LiveRow> liveRows({Map<String, LiveState> mergeList = const {}}) {
+    final out = <LiveRow>[];
+    final seen = <String>{};
+    for (final list in [today, ...days.values]) {
+      for (final m in list) {
+        if (seen.contains(m.slug)) continue;
+        final st = mergeList[m.slug];
+        final playing = st?.inPlay ?? m.live;
+        if (!playing) continue;
+        seen.add(m.slug);
+        out.add(LiveRow(
+          slug: m.slug,
+          league: m.league,
+          date: m.date,
+          time: m.time,
+          teams: '${m.homeAr} × ${m.awayAr}',
+          watch: '',
+        ));
+      }
+    }
+    return out;
+  }
 
   Lineup? lineupFor(String slug) => lineups[slug];
 

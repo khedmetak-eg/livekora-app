@@ -25,13 +25,40 @@ Future<void> main() async {
   runApp(LiveKoraApp(state: state));
 }
 
-class LiveKoraApp extends StatelessWidget {
+class LiveKoraApp extends StatefulWidget {
   const LiveKoraApp({super.key, required this.state});
 
   final AppState state;
 
   @override
+  State<LiveKoraApp> createState() => _LiveKoraAppState();
+}
+
+class _LiveKoraAppState extends State<LiveKoraApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// رجع للتطبيق بعد ما كان في الخلفية: الحالة الحية تتقرا على طول، عشان
+  /// مباراة بدأت وهو بعيد تبان مباشرة.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      widget.state.refreshLive();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
     return AppScope(
       state: state,
       child: MaterialApp(

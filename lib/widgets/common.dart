@@ -187,7 +187,9 @@ class MatchCard extends StatelessWidget {
                       style: Brand.t(12, weight: FontWeight.w600, color: muted),
                     ),
                   ),
-                  if (match.played) ...[
+                  if (match.live)
+                    const StatusChip(label: 'مباشر', color: Brand.live)
+                  else if (match.played) ...[
                     if (showDay) ...[
                       StatusChip(label: arShortDate(match.date), color: Brand.amber),
                       const SizedBox(width: 6),

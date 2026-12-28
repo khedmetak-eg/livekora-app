@@ -30,12 +30,19 @@ class AppState extends ChangeNotifier {
   String? error;
   DateTime? dataAt;
 
+  /// آخر نسخة من الملف المبني، عشان كل تحديث للحالة الحية يتركب عليها من غير
+  /// ما نعيد تنزيل نص ميجا كل شوية.
+  AppData? _base;
+  Map<String, LiveState> _live = const {};
+
   Timer? _timer;
+  Timer? _liveTimer;
 
   Future<void> init() async {
     final cached = await store.readData();
     if (cached != null) {
-      data = AppData.fromJson(cached);
+      _base = AppData.fromJson(cached);
+      data = _base;
       dataAt = await store.readDataAt();
       loading = false;
       notifyListeners();
@@ -45,6 +52,9 @@ class AppState extends ChangeNotifier {
     }
     unawaited(refresh());
     _timer ??= Timer.periodic(const Duration(minutes: 5), (_) => refresh());
+    // الحالة الحية بتتقرا كل 30 ثانية طول ما التطبيق في المقدمة، وبرضه عند
+    // الرجوع ليه، عشان مباراة تبدأ وهو فاتح تتقلب مباشر من غير ما يستنى.
+    _liveTimer ??= Timer.periodic(const Duration(seconds: 30), (_) => refreshLive());
   }
 
   Future<void> _loadBundled() async {
@@ -52,7 +62,8 @@ class AppState extends ChangeNotifier {
       final raw = await rootBundle.loadString('assets/data.json');
       final decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic>) {
-        data = AppData.fromJson(decoded);
+        _base = AppData.fromJson(decoded);
+        data = _base;
         loading = false;
         notifyListeners();
       }
@@ -68,8 +79,9 @@ class AppState extends ChangeNotifier {
     try {
       final raw = await remote.fetchDataRaw();
       final parsed = AppData.fromJson(raw);
-      final changed = data == null || data!.generatedAt != parsed.generatedAt;
-      data = parsed;
+      final changed = _base == null || _base!.generatedAt != parsed.generatedAt;
+      _base = parsed;
+      data = parsed.mergeLive(_live);
       dataAt = DateTime.now().toUtc();
       error = null;
       // الملف بقى فيه خريطة الموسم كله (نص ميجا تقريباً)، فمش بنكتبه على
@@ -82,6 +94,22 @@ class AppState extends ChangeNotifier {
     refreshing = false;
     loading = false;
     notifyListeners();
+  }
+
+  /// تحديث خفيف: الحالة والنتيجة بس، من غير ما نعيد تنزيل الملف الكبير.
+  Future<void> refreshLive() async {
+    if (refreshing) return;
+    try {
+      final live = await remote.fetchLive();
+      _live = live;
+      final base = _base;
+      if (base != null) {
+        data = base.mergeLive(live);
+        notifyListeners();
+      }
+    } catch (_) {
+      // شبكة قطعت؟ بنسيب اللي عندنا زي ما هو.
+    }
   }
 
   Future<void> _refreshSupabase() async {
