@@ -68,10 +68,14 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       final raw = await remote.fetchDataRaw();
-      data = AppData.fromJson(raw);
+      final parsed = AppData.fromJson(raw);
+      final changed = data == null || data!.generatedAt != parsed.generatedAt;
+      data = parsed;
       dataAt = DateTime.now().toUtc();
       error = null;
-      await store.writeData(raw);
+      // الملف بقى فيه خريطة الموسم كله (نص ميجا تقريباً)، فمش بنكتبه على
+      // الجهاز غير لما البيانات نفسها تتغير.
+      if (changed) await store.writeData(raw);
     } catch (e) {
       error = _readable(e);
     }
@@ -134,6 +138,16 @@ class AppState extends ChangeNotifier {
   MatchItem? match(String slug) => data?.matchBySlug(slug);
 
   List<MatchItem> get todayMatches => data?.today ?? const <MatchItem>[];
+
+  /// تاريخ القاهرة النهاردة (مش تاريخ الجهاز) — التنقل بين الأيام بيبدأ منه.
+  String get todayIso => cairoTodayIso();
+
+  /// مباريات يوم معين من البيانات المحمّلة على الجهاز، من غير أي طلب نت.
+  List<MatchItem> matchesOn(String iso) => data?.matchesOn(iso) ?? const <MatchItem>[];
+
+  String get coverageFrom => data?.coverageFrom ?? '';
+
+  String get coverageTo => data?.coverageTo ?? '';
 
   String get dataAge => freshness(dataAt?.toIso8601String() ?? data?.generatedAt);
 

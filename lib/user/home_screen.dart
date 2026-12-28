@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
+import '../widgets/day_bar.dart';
 import 'leagues_screen.dart';
 import 'match_screen.dart';
 import 'news_screen.dart';
@@ -39,13 +40,35 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 }
 
-class HomeTab extends StatelessWidget {
+class HomeTab extends StatefulWidget {
   const HomeTab({super.key});
+
+  @override
+  State<HomeTab> createState() => _HomeTabState();
+}
+
+class _HomeTabState extends State<HomeTab> {
+  /// اليوم اللي المستخدم واقف عليه. null = النهاردة (بتوقيت القاهرة).
+  String? _day;
+
+  String _selected(String todayIso) => _day ?? todayIso;
+
+  void _shift(int delta, AppData data) {
+    final next = shiftIsoDay(_selected(cairoTodayIso()), delta);
+    if (data.coverageFrom.isNotEmpty && next.compareTo(data.coverageFrom) < 0) return;
+    if (data.coverageTo.isNotEmpty && next.compareTo(data.coverageTo) > 0) return;
+    setState(() => _day = next);
+  }
+
+  void _pick(String iso) => setState(() => _day = iso);
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final data = state.data;
+    final todayIso = cairoTodayIso();
+    final day = _selected(todayIso);
+    final isToday = day == todayIso;
 
     return Scaffold(
       appBar: AppBar(
@@ -88,20 +111,42 @@ class HomeTab extends StatelessWidget {
                 child: EmptyCard(text: 'مفيش بيانات على الجهاز لسه. اتأكد من النت واضغط تحديث.'),
               ),
             if (data != null) ...[
-              if (state.settings.liveEnabled && data.live.isNotEmpty) _liveSection(context, state, data.live),
-              SectionHead(
-                title: 'مباريات اليوم',
-                note: data.today.isEmpty ? null : arWeekday(data.today.first.date),
+              if (isToday && state.settings.liveEnabled && data.live.isNotEmpty)
+                _liveSection(context, state, data.live),
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: DayBar(
+                  day: day,
+                  todayIso: todayIso,
+                  coverageFrom: data.coverageFrom,
+                  coverageTo: data.coverageTo,
+                  onShift: (delta) => _shift(delta, data),
+                  onPick: _pick,
+                ),
               ),
-              if (data.today.isEmpty)
-                const EmptyCard(text: 'مفيش مباريات في الدوريات اللي بنغطيها النهاردة.')
-              else
-                for (final m in data.today) _matchCard(context, state, m),
-              SectionHead(title: 'آخر النتائج'),
-              if (data.recent.isEmpty)
-                const EmptyCard(text: 'لسه مفيش نتائج.')
-              else
-                for (final m in data.recent.take(12)) _matchCard(context, state, m),
+              SectionHead(
+                title: isToday ? 'مباريات اليوم' : 'مباريات ${arDayMonth(day)}',
+                note: _countLabel(data.matchesOn(day).length),
+              ),
+              ..._dayBody(context, state, data, day, isToday),
+              if (!isToday)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Center(
+                    child: TextButton.icon(
+                      onPressed: () => _pick(todayIso),
+                      icon: const Icon(Icons.today, size: 18),
+                      label: const Text('ارجع لمباريات النهاردة'),
+                    ),
+                  ),
+                ),
+              if (isToday) ...[
+                SectionHead(title: 'آخر النتائج'),
+                if (data.recent.isEmpty)
+                  const EmptyCard(text: 'لسه مفيش نتائج.')
+                else
+                  for (final m in data.recent.take(12)) _matchCard(context, state, m),
+              ],
               const SizedBox(height: 18),
               Center(
                 child: Text(
@@ -117,11 +162,46 @@ class HomeTab extends StatelessWidget {
     );
   }
 
-  Widget _matchCard(BuildContext context, AppState state, MatchItem m) {
+  /// جسم اليوم: المباريات، أو رسالة عربية واضحة لو اليوم فاضي أو مش عندنا فيه بيانات.
+  List<Widget> _dayBody(BuildContext context, AppState state, AppData data, String day, bool isToday) {
+    final matches = data.matchesOn(day);
+    if (!data.coversDay(day)) {
+      final from = data.coverageFrom.isEmpty ? '' : arFullDate(data.coverageFrom);
+      final to = data.coverageTo.isEmpty ? '' : arFullDate(data.coverageTo);
+      return [
+        EmptyCard(
+          text: from.isEmpty
+              ? 'مفيش بيانات عندنا لليوم ده.'
+              : 'مفيش بيانات عندنا لليوم ده. بنغطي من $from لـ $to.',
+        ),
+      ];
+    }
+    if (matches.isEmpty) {
+      return [
+        EmptyCard(
+          text: isToday
+              ? 'مفيش مباريات في الدوريات اللي بنغطيها النهاردة.'
+              : 'مفيش مباريات في الدوريات اللي بنغطيها يوم ${arDayMonth(day)}. السهمين فوق بيودوك لأي يوم تاني.',
+        ),
+      ];
+    }
+    return [for (final m in matches) _matchCard(context, state, m, showDay: false)];
+  }
+
+  String _countLabel(int count) {
+    if (count == 0) return '';
+    if (count == 1) return 'مباراة واحدة';
+    if (count == 2) return 'مباراتين';
+    if (count <= 10) return '$count مباريات';
+    return '$count مباراة';
+  }
+
+  Widget _matchCard(BuildContext context, AppState state, MatchItem m, {bool showDay = true}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: MatchCard(
         match: m,
+        showDay: showDay,
         watchChannel: state.channelFor(m.slug),
         watchUrl: state.watchUrlFor(m.slug),
         onTap: () => Navigator.of(context).push(

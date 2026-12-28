@@ -94,3 +94,133 @@ String hashKey(String title) {
   }
   return h.toRadixString(16);
 }
+
+// ───────────────────────── أيام المباريات (بتوقيت القاهرة) ─────────────────────────
+
+/// آخر يوم في الشهر بيوافق weekday (DateTime.monday = 1 ... DateTime.sunday = 7).
+int _lastWeekdayDay(int year, int month, int weekday) {
+  final firstOfNext = month == 12 ? DateTime.utc(year + 1, 1, 1) : DateTime.utc(year, month + 1, 1);
+  var day = firstOfNext.subtract(const Duration(days: 1));
+  while (day.weekday != weekday) {
+    day = day.subtract(const Duration(days: 1));
+  }
+  return day.day;
+}
+
+/// فرق القاهرة عن UTC في لحظة معينة: +3 في التوقيت الصيفي المصري
+/// (من آخر جمعة في أبريل لآخر خميس في أكتوبر)، و+2 باقي السنة.
+Duration cairoOffset(DateTime utc) {
+  final u = utc.toUtc();
+  for (final year in [u.year - 1, u.year, u.year + 1]) {
+    final startLocal = DateTime.utc(year, 4, _lastWeekdayDay(year, 4, DateTime.friday));
+    final endLocal = DateTime.utc(year, 10, _lastWeekdayDay(year, 10, DateTime.thursday) + 1);
+    // الحدود بتوقيت محلي عند منتصف الليل، فبنحولها لـ UTC بالساعة اللي قبلها.
+    final startUtc = startLocal.subtract(const Duration(hours: 2));
+    final endUtc = endLocal.subtract(const Duration(hours: 3));
+    if (!u.isBefore(startUtc) && u.isBefore(endUtc)) return const Duration(hours: 3);
+  }
+  return const Duration(hours: 2);
+}
+
+/// الساعة والتاريخ في القاهرة دلوقتي، كوقت حائط (مش UTC) عشان التاريخ
+/// ما يقلبش يوم ورا أو قبل بسبب فرق التوقيت.
+DateTime cairoNow() => DateTime.now().toUtc().add(cairoOffset(DateTime.now().toUtc()));
+
+/// 2026-12-28
+String isoDay(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// تاريخ القاهرة النهاردة بصيغة 2026-12-28.
+String cairoTodayIso() => isoDay(cairoNow());
+
+DateTime? parseIsoDay(String iso) {
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(iso.trim());
+  if (m == null) return null;
+  final d = DateTime.utc(int.parse(m.group(1)!), int.parse(m.group(2)!), int.parse(m.group(3)!));
+  return isoDay(d) == iso.trim() ? d : null;
+}
+
+/// يوم بعيد أو قريب بكام يوم من تاريخ ISO.
+String shiftIsoDay(String iso, int days) {
+  final d = parseIsoDay(iso);
+  if (d == null) return iso;
+  return isoDay(d.add(Duration(days: days)));
+}
+
+String _toWestDigits(String input) {
+  final buffer = StringBuffer();
+  for (final ch in input.split('')) {
+    final i = _arDigitsChars.indexOf(ch);
+    buffer.write(i >= 0 ? _westDigits[i] : ch);
+  }
+  return buffer.toString();
+}
+
+/// بيقرا تاريخ مكتوب بإيد المستخدم ويرجّع ISO، أو null لو مش مفهوم.
+/// بيقبل: 28/12/2026 · 28-12-2026 · 28.12.2026 · 2026-12-28 · 28/12 (سنة النهاردة)
+/// وأرقام عربية (٢٨/١٢/٢٠٢٦).
+String? parseTypedDate(String input, {String? todayIso}) {
+  final raw = _toWestDigits(input.trim());
+  if (raw.isEmpty) return null;
+  final today = parseIsoDay(todayIso ?? cairoTodayIso()) ?? DateTime.utc(2000);
+  final parts = raw.split(RegExp(r'[/\-.\s]+')).where((p) => p.isNotEmpty).toList();
+  if (parts.length < 2 || parts.length > 3) return null;
+  final nums = parts.map(int.tryParse).toList();
+  if (nums.any((n) => n == null)) return null;
+
+  int day;
+  int month;
+  int year;
+  if (parts.length == 2) {
+    // 28/12 — السنة الحالية، ولو اليوم ده عدّى بفترة بنستخدم السنة اللي جاية
+    day = nums[0]!;
+    month = nums[1]!;
+    year = today.year;
+  } else if (parts[0].length == 4) {
+    year = nums[0]!;
+    month = nums[1]!;
+    day = nums[2]!;
+  } else {
+    day = nums[0]!;
+    month = nums[1]!;
+    final short = nums[2]!;
+    year = short < 100 ? 2000 + short : short;
+  }
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  final candidate = DateTime.utc(year, month, day);
+  if (candidate.month != month || candidate.day != day) return null;
+  if (parts.length == 2) {
+    final todayDate = DateTime.utc(today.year, today.month, today.day);
+    if (candidate.isBefore(todayDate.subtract(const Duration(days: 30)))) {
+      return isoDay(DateTime.utc(today.year + 1, month, day));
+    }
+  }
+  return isoDay(candidate);
+}
+
+/// الأحد 28 ديسمبر 2026
+String arFullDate(String iso) {
+  final d = parseIsoDay(iso);
+  if (d == null) return iso;
+  final weekday = _weekdays[d.weekday - 1];
+  return '$weekday ${d.day} ${_months[d.month - 1]} ${d.year}';
+}
+
+/// 28 ديسمبر
+String arDayMonth(String iso) {
+  final d = parseIsoDay(iso);
+  if (d == null) return iso;
+  return '${d.day} ${_months[d.month - 1]}';
+}
+
+/// 'اليوم' / 'أمس' / 'غداً' أو null لو اليوم بعيد.
+String? relativeDayLabel(String iso, String todayIso) {
+  final d = parseIsoDay(iso);
+  final t = parseIsoDay(todayIso);
+  if (d == null || t == null) return null;
+  final diff = d.difference(t).inDays;
+  if (diff == 0) return 'اليوم';
+  if (diff == -1) return 'أمس';
+  if (diff == 1) return 'غداً';
+  return null;
+}

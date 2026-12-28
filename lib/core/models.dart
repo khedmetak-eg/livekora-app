@@ -6,6 +6,15 @@ int? _i(dynamic v) => v is int ? v : (v is num ? v.toInt() : int.tryParse('${v ?
 
 String _s(dynamic v) => v == null ? '' : '$v';
 
+/// الشعار في التطبيق بيتقري من assets/crests/<slug>.png، فمحتاجين اسم الملف بس.
+/// البيانات بتبعت السلَغ (أقصر) أو الرابط الكامل، والاتنين بيشتغلوا.
+String _crestOf(dynamic url, dynamic slug) {
+  final u = _s(url).trim();
+  if (u.isNotEmpty) return u;
+  final s = _s(slug).trim();
+  return s.isEmpty ? '' : '/crests/$s.png';
+}
+
 class MatchItem {
   MatchItem({
     required this.slug,
@@ -22,6 +31,8 @@ class MatchItem {
     this.stats = '',
     this.homeCrest = '',
     this.awayCrest = '',
+    this.homeSlug = '',
+    this.awaySlug = '',
   });
 
   final String slug;
@@ -38,6 +49,8 @@ class MatchItem {
   final String stats;
   final String homeCrest;
   final String awayCrest;
+  final String homeSlug;
+  final String awaySlug;
 
   bool get played => hg != null && ag != null;
   bool get isToday => status == 'today';
@@ -57,8 +70,10 @@ class MatchItem {
         ag: _i(j['ag']),
         summary: _s(j['summary']),
         stats: _s(j['stats']),
-        homeCrest: _s(j['home_crest']),
-        awayCrest: _s(j['away_crest']),
+        homeCrest: _crestOf(j['home_crest'], j['home_slug']),
+        awayCrest: _crestOf(j['away_crest'], j['away_slug']),
+        homeSlug: _s(j['home_slug']),
+        awaySlug: _s(j['away_slug']),
       );
 }
 
@@ -292,6 +307,9 @@ class AppData {
     required this.counts,
     required this.season,
     required this.source,
+    this.days = const {},
+    this.coverageFrom = '',
+    this.coverageTo = '',
   });
 
   final String generatedAt;
@@ -305,6 +323,26 @@ class AppData {
   final Map<String, int> counts;
   final String season;
   final String source;
+
+  /// كل يوم ومعاه مبارياته: {'2026-12-28': [...]}. التنقل بين الأيام بيقرا من
+  /// هنا على طول، من غير أي طلب نت.
+  final Map<String, List<MatchItem>> days;
+
+  /// أول وآخر يوم عندنا بيانات ليه (بتوقيت القاهرة).
+  final String coverageFrom;
+  final String coverageTo;
+
+  List<MatchItem> matchesOn(String iso) => days[iso] ?? const <MatchItem>[];
+
+  bool get hasDays => days.isNotEmpty;
+
+  /// اليوم داخل التغطية اللي عندنا ولا لأ.
+  bool coversDay(String iso) {
+    if (!hasDays) return false;
+    if (coverageFrom.isNotEmpty && iso.compareTo(coverageFrom) < 0) return false;
+    if (coverageTo.isNotEmpty && iso.compareTo(coverageTo) > 0) return false;
+    return true;
+  }
 
   MatchItem? matchBySlug(String slug) {
     for (final m in [...today, ...tomorrow, ...yesterday, ...recent]) {
@@ -323,6 +361,50 @@ class AppData {
         .map((e) => MatchItem.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList();
     final countsRaw = (j['counts'] is Map) ? Map<String, dynamic>.from(j['counts'] as Map) : <String, dynamic>{};
+
+    // خريطة الأيام. لو النسخة المحفوظة على الجهاز قديمة (مفيهاش days) بنبنيها
+    // من الأقسام القديمة، عشان التنقل بين الأيام يشتغل قبل ما النت يرجع.
+    final days = <String, List<MatchItem>>{};
+    final rawDays = j['days'];
+    if (rawDays is Map) {
+      rawDays.forEach((key, value) {
+        if (value is List) {
+          final day = '$key';
+          if (day.length == 10) {
+            days[day] = value
+                .map((e) => MatchItem.fromJson(Map<String, dynamic>.from(e as Map)))
+                .toList();
+          }
+        }
+      });
+    }
+    if (days.isEmpty) {
+      void addAll(List<MatchItem> items) {
+        for (final m in items) {
+          if (m.date.length != 10) continue;
+          (days[m.date] ??= <MatchItem>[]).add(m);
+        }
+      }
+
+      addAll(list('today'));
+      addAll(list('yesterday'));
+      addAll(list('tomorrow'));
+      addAll(list('recent'));
+      for (final l in ((j['leagues'] as List?) ?? const [])) {
+        final league = LeagueData.fromJson(Map<String, dynamic>.from(l as Map));
+        addAll(league.upcoming);
+        addAll(league.results);
+      }
+    }
+    final coverageRaw = (j['coverage'] is Map) ? Map<String, dynamic>.from(j['coverage'] as Map) : const <String, dynamic>{};
+    var coverageFrom = _s(coverageRaw['from']);
+    var coverageTo = _s(coverageRaw['to']);
+    if (days.isNotEmpty) {
+      final keys = days.keys.toList()..sort();
+      if (coverageFrom.isEmpty) coverageFrom = keys.first;
+      if (coverageTo.isEmpty) coverageTo = keys.last;
+    }
+
     return AppData(
       generatedAt: _s(j['generated_at']),
       today: list('today'),
@@ -341,6 +423,9 @@ class AppData {
       counts: countsRaw.map((k, v) => MapEntry(k, _i(v) ?? 0)),
       season: _s(j['season']),
       source: _s(j['source']),
+      days: days,
+      coverageFrom: coverageFrom,
+      coverageTo: coverageTo,
     );
   }
 }

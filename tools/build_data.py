@@ -1,143 +1,312 @@
 #!/usr/bin/env python3
-"""يبني data.json لتطبيق لايف كورة من صفحات الموقع نفسه.
+"""يبني data.json لتطبيق لايف كورة من بيانات الموقع نفسه.
 
-المصدر الوحيد هو الموقع المنشور (نفس الصفحات اللي الزائر بيشوفها)، عشان
-التطبيق والموقع ما يتناقضوش أبداً. لو ظهرت ملفات JSON تحت /data/ على
-الموقع، السكربت بيقرأها الأول، وإلا بيقرأ صفحات HTML.
+المصدر الأساسي هو ملفات JSON اللي الموقع بينشرها تحت /data/ (نفس الأرقام
+اللي الزائر بيشوفها). وكمان بنقرا نتائج الموسم من football-data.co.uk (نفس
+مصدر الموقع) عشان التنقل بين الأيام يغطي الموسم مش آخر أسبوع بس.
+
+الناتج فيه خريطة `days`: كل تاريخ (بتوقيت القاهرة) والمباريات اللي فيه،
+عشان التطبيق يتنقل بين الأيام من غير أي طلب نت.
 
     python3 tools/build_data.py            # يكتب data/data.json و assets/data.json
 """
 from __future__ import annotations
 
+import csv
 import datetime as dt
+import io
 import json
 import os
 import re
 import sys
+import unicodedata
 import urllib.error
 import urllib.request
 
 BASE = os.environ.get("LK_BASE", "https://khedmetak-eg.github.io/livekora").rstrip("/")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TIMEOUT = 30
+CSV_BASE = "https://www.football-data.co.uk/mmz4281"
 
-CARD = re.compile(
-    r'<a class="match" href="/livekora/match/([^"/]+)/" data-home="([^"]*)" data-away="([^"]*)" data-date="([^"]*)">(.*?)</a>',
-    re.S,
-)
-LEAGUE_NAME = re.compile(r'class="match-league">([^<]+)<')
-CHIP = re.compile(r'class="chip chip-([a-z]+)"')
-KICKOFF = re.compile(r'class="kickoff">([^<]+)<')
-SCORE = re.compile(r'class="score"><b>(\d+)</b><i>-</i><b>(\d+)</b>')
-TN = re.compile(r'class="tn">([^<]+)<')
-MATCH_DATE_LABEL = re.compile(r'class="match-date">([^<]+)<')
-STANDING_ROW = re.compile(r'<tr class="([^"]*)" data-team="([^"]*)">(.*?)</tr>', re.S)
+# كود الدوري على الموقع → كود الملف على football-data.co.uk
+CSV_CODE = {
+    "E0": "E0", "E1": "E1", "SP1": "SP1", "I1": "I1", "D1": "D1",
+    "BL2": "D2", "F1": "F1", "P1": "P1", "N1": "N1", "T1": "T1",
+}
+
+# فرق الموقع مش لاقي لها اسم عربي (مش في جداول الدوريات اللي بنقراها) — بنكتبه هنا
+# عشان قائمة عربية ما يطلعش فيها اسم لاتيني.
+AR_FALLBACK = {
+    "karlsruhe": "كارلسروه",
+    "karlsruher sc": "كارلسروه",
+    "darmstadt": "دارمشتات",
+    "sv darmstadt 98": "دارمشتات",
+    "heidenheim": "هايدنهايم",
+    "1 fc heidenheim": "هايدنهايم",
+    "hannover": "هانوفر",
+    "hertha": "هرتا برلين",
+}
+
 NEWS_ART = re.compile(r'<article class="card card-pad news-item" id="([^"]+)">(.*?)</article>', re.S)
-LIVE_ROW = re.compile(
-    r'<div class="live-row" data-match="([^"]+)" data-league="([^"]*)" data-league-name="([^"]*)" data-date="([^"]*)" data-time="([^"]*)">(.*?)</div>\s*</div>',
-    re.S,
-)
-LEAGUE_CARD = re.compile(r'<a class="card league-card" href="/livekora/league/([^"/]+)/">(.*?)</a>', re.S)
 
 
-def fetch(path: str) -> str:
-    url = BASE + path
-    req = urllib.request.Request(url, headers={"User-Agent": "livekora-app-data/1.0"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+# ---------------------------------------------------------------- الشبكة
+
+def fetch(path: str, timeout: int = TIMEOUT) -> str:
+    url = path if path.startswith("http") else BASE + path
+    req = urllib.request.Request(url, headers={"User-Agent": "livekora-app-data/1.1"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode("utf-8", "replace")
 
 
-def try_json(path: str):
-    """لو الموقع بقى بينشر JSON تحت /data/ نستخدمه."""
+def fetch_json(path: str):
     try:
         return json.loads(fetch(path))
-    except Exception:
+    except Exception as exc:  # noqa: BLE001
+        print(f"json {path}: {exc}", file=sys.stderr)
         return None
 
 
+# ---------------------------------------------------------------- تواريخ القاهرة
+
+def _last_weekday(year: int, month: int, weekday: int) -> dt.date:
+    """آخر يوم في الشهر بيوافق weekday (0=الاتنين ... 4=الجمعة)."""
+    if month == 12:
+        nxt = dt.date(year + 1, 1, 1)
+    else:
+        nxt = dt.date(year, month + 1, 1)
+    day = nxt - dt.timedelta(days=1)
+    while day.weekday() != weekday:
+        day -= dt.timedelta(days=1)
+    return day
+
+
+def cairo_offset(moment: dt.datetime) -> dt.timedelta:
+    """فرق القاهرة عن UTC: +3 في التوقيت الصيفي المصري (آخر جمعة أبريل →
+    آخر خميس أكتوبر)، و+2 باقي السنة."""
+    year = moment.year
+    start = dt.datetime.combine(_last_weekday(year, 4, 4), dt.time(0, 0))
+    end = dt.datetime.combine(_last_weekday(year, 10, 3) + dt.timedelta(days=1), dt.time(0, 0))
+    naive = moment.replace(tzinfo=None)
+    return dt.timedelta(hours=3 if start <= naive < end else 2)
+
+
+def cairo_now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) + cairo_offset(
+        dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+    )
+
+
+def iso(day: dt.date) -> str:
+    return day.isoformat()
+
+
+# ---------------------------------------------------------------- أدوات نصية
+
 def clean(s: str) -> str:
-    s = re.sub(r"<[^>]+>", "", s)
-    s = s.replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", '"').replace("&#39;", "'")
+    s = re.sub(r"<[^>]+>", "", s or "")
+    for a, b in (("&nbsp;", " "), ("&amp;", "&"), ("&quot;", '"'), ("&#39;", "'")):
+        s = s.replace(a, b)
     return re.sub(r"\s+", " ", s).strip()
 
 
-def parse_cards(html: str, league_slug: str = "", league_name: str = "") -> list[dict]:
-    out = []
-    for m in CARD.finditer(html):
-        slug, home, away, date, body = m.groups()
-        lm = LEAGUE_NAME.search(body)
-        chip = CHIP.search(body)
-        kick = KICKOFF.search(body)
-        score = SCORE.search(body)
-        names = TN.findall(body)
-        item = {
-            "slug": slug,
-            "date": date,
-            "home": home,
-            "away": away,
-            "home_ar": clean(names[0]) if len(names) > 0 else home,
-            "away_ar": clean(names[1]) if len(names) > 1 else away,
-            "league_slug": league_slug,
-            "league": clean(lm.group(1)) if lm else league_name,
-            "status": chip.group(1) if chip else ("done" if score else "upcoming"),
-            "time": clean(kick.group(1)) if kick else "",
-            "hg": int(score.group(1)) if score else None,
-            "ag": int(score.group(2)) if score else None,
-        }
-        if item["hg"] is not None and item["status"] == "upcoming":
-            item["status"] = "done"
-        out.append(item)
-    return out
+def norm(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
-def parse_standings(html: str) -> list[dict]:
-    rows = []
-    start = html.find('<table class="standings">')
-    if start < 0:
-        return rows
-    table = html[start : html.find("</table>", start)]
-    for m in STANDING_ROW.finditer(table):
-        zone, team, body = m.groups()
-        def f(key: str):
-            mm = re.search(r'data-f="%s">([^<]*)<' % key, body)
-            return mm.group(1).strip() if mm else ""
-        slug = re.search(r'href="/livekora/team/([^"/]+)/"', body)
-        name = re.search(r'<td class="team-cell">.*?<span>([^<]+)</span>', body, re.S)
-        pos = re.search(r'<td class="rank">(\d+)<', body)
-        form = re.findall(r'class="f f-([wdl])"', body)
-        try:
-            pts = int(f("pts"))
-        except ValueError:
-            pts = 0
-        rows.append({
-            "pos": int(pos.group(1)) if pos else len(rows) + 1,
-            "name_en": clean(team),
-            "team": clean(name.group(1)) if name else clean(team),
-            "team_slug": slug.group(1) if slug else "",
-            "zone": (zone or "").replace("zone-", ""),
-            "played": int(f("p") or 0),
-            "w": int(f("w") or 0),
-            "d": int(f("d") or 0),
-            "l": int(f("l") or 0),
-            "gf": int(f("gf") or 0),
-            "ga": int(f("ga") or 0),
-            "gd": f("gd"),
-            "pts": pts,
-            "form": "".join(x.upper() for x in form),
-        })
-    return rows
+_AR = re.compile(r"[\u0600-\u06FF]")
+
+
+def _ar_name(site_ar, english: str) -> str:
+    """اسم عربي للفريق: من الموقع، وإلا من جدول الأسماء اللي تحت، وإلا الإنجليزي."""
+    if site_ar and _AR.search(site_ar):
+        return site_ar
+    return AR_FALLBACK.get(norm(english), english)
 
 
 def slugify(name: str) -> str:
-    s = name.lower().strip()
-    s = s.replace("'", "").replace("\u2019", "").replace(".", "")
+    s = (name or "").lower().replace("'", "").replace("\u2019", "").replace(".", "")
     s = re.sub(r"[^a-z0-9]+", "-", s)
     return s.strip("-")
 
 
-def crest_url(slug: str) -> str:
-    return f"{BASE}/assets/crests/{slug}.png" if slug else ""
+# ---------------------------------------------------------------- الموقع
 
+def build_team_index(leagues: list[dict]) -> dict[str, dict]:
+    """سلَغ الفريق → الاسم الإنجليزي والعربي والشعار، من جداول الدوريات."""
+    teams: dict[str, dict] = {}
+    for lg in leagues:
+        data = fetch_json(f"/data/standings/{lg['slug']}.json")
+        if not data:
+            continue
+        for row in data.get("table", []):
+            t = row.get("team") or {}
+            slug = t.get("slug") or slugify(t.get("name", ""))
+            if not slug:
+                continue
+            teams[slug] = {
+                "name": t.get("name", ""),
+                "name_ar": t.get("name_ar", "") or t.get("name", ""),
+                "crest": t.get("crest") or "",
+            }
+    return teams
+
+
+def name_resolver(teams: dict[str, dict]) -> "callable":
+    """بيرجع دالة بتحول اسم إنجليزي من ملفات football-data.co.uk لسلَغ الموقع."""
+    idx: dict[str, str] = {}
+
+    def add(key: str, slug: str) -> None:
+        k = norm(key)
+        if k:
+            idx.setdefault(k, slug)
+
+    for slug, t in teams.items():
+        add(t.get("name", ""), slug)
+        add(slug.replace("-", " "), slug)
+        parts = norm(t.get("name", "")).split()
+        if len(parts) > 1:
+            add(parts[-1], slug)
+
+    fd = fetch_json("/data/fd.json") or {}
+    for english, slug in (fd.get("names") or {}).items():
+        add(english, slug)
+    for slug, t in (fd.get("teams") or {}).items():
+        add(t.get("apiName", ""), slug)
+        add(t.get("short", ""), slug)
+
+    def resolve(english: str) -> str:
+        key = norm(english)
+        if not key:
+            return ""
+        if key in idx:
+            return idx[key]
+        pattern = re.compile(r"(^| )" + re.escape(key) + r"( |$)")
+        for alias, slug in idx.items():
+            if pattern.search(alias):
+                return slug
+        return slugify(english)
+
+    return resolve
+
+
+def parse_standings(lg: dict) -> list[dict]:
+    data = fetch_json(f"/data/standings/{lg['slug']}.json")
+    if not data:
+        return []
+    rows = []
+    for row in data.get("table", []):
+        t = row.get("team") or {}
+        gd = row.get("goal_diff")
+        rows.append({
+            "pos": row.get("rank", len(rows) + 1),
+            "name_en": t.get("name", ""),
+            "team": t.get("name_ar", "") or t.get("name", ""),
+            "team_slug": t.get("slug", ""),
+            "zone": row.get("zone", "") or "",
+            "played": row.get("played", 0) or 0,
+            "w": row.get("won", 0) or 0,
+            "d": row.get("drawn", 0) or 0,
+            "l": row.get("lost", 0) or 0,
+            "gf": row.get("goals_for", 0) or 0,
+            "ga": row.get("goals_against", 0) or 0,
+            "gd": f"+{gd}" if isinstance(gd, int) and gd > 0 else f"{gd if gd is not None else ''}",
+            "pts": row.get("points", 0) or 0,
+            "form": "".join(str(x).upper()[:1] for x in (row.get("form") or [])),
+            "crest": t.get("crest") or "",
+        })
+    return rows
+
+
+def fixture_matches() -> list[dict]:
+    """المباريات من ملف الموقع: النتائج القريبة والمباريات الجاية."""
+    data = fetch_json("/data/fixtures.json") or {}
+    out = []
+    for day in data.get("days") or []:
+        for m in day.get("matches") or []:
+            home = m.get("home") or {}
+            away = m.get("away") or {}
+            score = m.get("score") or {}
+            hg, ag = score.get("home"), score.get("away")
+            status = (m.get("status") or "").lower()
+            out.append({
+                "slug": m.get("slug") or "",
+                "date": m.get("date") or day.get("date") or "",
+                "time": m.get("kickoff") or "",
+                "league_slug": m.get("league_slug") or "",
+                "league": m.get("league_name") or "",
+                "home_ar": home.get("name_ar") or home.get("name") or "",
+                "away_ar": away.get("name_ar") or away.get("name") or "",
+                "home_slug": home.get("slug") or slugify(home.get("name", "")),
+                "away_slug": away.get("slug") or slugify(away.get("name", "")),
+                "status": "done" if hg is not None else ("today" if status == "today" else "upcoming"),
+                "hg": hg,
+                "ag": ag,
+            })
+    return out
+
+
+# ---------------------------------------------------------------- نتائج الموسم
+
+def season_csv_matches(leagues: list[dict], teams: dict[str, dict], season: str) -> list[dict]:
+    """نتائج الموسم من football-data.co.uk — بتغطي من أول الموسم لحد آخر جولة."""
+    start_year = 2000 + int(season.split("/")[0][-2:]) if "/" in season else None
+    if not start_year:
+        return []
+    code_season = f"{start_year % 100:02d}{(start_year + 1) % 100:02d}"
+    resolve = name_resolver(teams)
+    out: list[dict] = []
+
+    for lg in leagues:
+        csv_code = CSV_CODE.get(lg.get("id", ""))
+        if not csv_code:
+            continue
+        url = f"{CSV_BASE}/{code_season}/{csv_code}.csv"
+        try:
+            raw = fetch(url, timeout=45)
+        except Exception as exc:  # noqa: BLE001
+            print(f"csv {csv_code}: {exc}", file=sys.stderr)
+            continue
+        for row in csv.DictReader(io.StringIO(raw)):
+            date_raw = (row.get("Date") or "").strip()
+            m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", date_raw)
+            if not m:
+                continue
+            day, month, year = (int(x) for x in m.groups())
+            try:
+                date = dt.date(year, month, day).isoformat()
+            except ValueError:
+                continue
+            home_en = (row.get("HomeTeam") or "").strip()
+            away_en = (row.get("AwayTeam") or "").strip()
+            if not home_en or not away_en:
+                continue
+            home_slug = resolve(home_en)
+            away_slug = resolve(away_en)
+            home = teams.get(home_slug) or {}
+            away = teams.get(away_slug) or {}
+            hg = row.get("FTHG", "")
+            ag = row.get("FTAG", "")
+            played = hg not in ("", None) and ag not in ("", None)
+            out.append({
+                "slug": f"{home_slug}-{away_slug}-{date}" if home_slug and away_slug else "",
+                "date": date,
+                "time": "",
+                "league_slug": lg.get("slug", ""),
+                "league": lg.get("name_ar", ""),
+                "home_ar": _ar_name(home.get("name_ar"), home_en),
+                "away_ar": _ar_name(away.get("name_ar"), away_en),
+                "home_slug": home_slug,
+                "away_slug": away_slug,
+                "status": "done" if played else "upcoming",
+                "hg": int(hg) if played and str(hg).isdigit() else None,
+                "ag": int(ag) if played and str(ag).isdigit() else None,
+            })
+    return out
+
+
+# ---------------------------------------------------------------- الأخبار
 
 def parse_news(html: str) -> list[dict]:
     items = []
@@ -154,8 +323,7 @@ def parse_news(html: str) -> list[dict]:
                 source_url, source_name = a.group(1), clean(a.group(2))
         paragraphs = []
         if body_m:
-            raw = body_m.group(1)
-            for chunk in re.split(r"</p>", raw):
+            for chunk in re.split(r"</p>", body_m.group(1)):
                 if "<li>" in chunk:
                     head = re.sub(r"<ul>.*", "", chunk, flags=re.S)
                     if clean(head):
@@ -175,140 +343,115 @@ def parse_news(html: str) -> list[dict]:
     return items
 
 
-def parse_sections(html: str) -> dict[str, list[dict]]:
-    """يقسم صفحة /matches/ إلى أمس/اليوم/غداً."""
-    out: dict[str, list[dict]] = {}
-    for part in re.split(r'<section class="section">', html)[1:]:
-        h2 = re.search(r"<h2>([^<]+)</h2>", part)
-        if not h2:
-            continue
-        out[clean(h2.group(1))] = parse_cards(part)
-    return out
-
-
-def parse_match_page(html: str) -> dict:
-    info: dict = {}
-    desc = re.search(r'<p class="lede">(.*?)</p>', html, re.S) or re.search(
-        r'<p style="[^"]*max-width[^"]*">(.*?)</p>', html, re.S
-    )
-    if desc:
-        info["summary"] = clean(desc.group(1))
-    stats = re.search(r"أرقام المباراة</h3>\s*<p[^>]*>(.*?)</p>", html, re.S)
-    if stats:
-        info["stats"] = clean(stats.group(1))
-    return info
-
+# ---------------------------------------------------------------- التجميع
 
 def main() -> int:
-    leagues_json = try_json("/data/leagues.json")
-    leagues: list[dict] = []
-    index_html = fetch("/leagues/")
-    slugs = [(m.group(1), clean(re.search(r"<h3>([^<]+)</h3>", m.group(2)).group(1)) if re.search(r"<h3>([^<]+)</h3>", m.group(2)) else m.group(1))
-             for m in LEAGUE_CARD.finditer(index_html)]
+    today = cairo_now().date()
+    today_iso = iso(today)
 
-    for slug, name in slugs:
-        page = fetch(f"/league/{slug}/")
-        standings = parse_standings(page)
-        cards = parse_cards(page, slug, name)
-        upcoming = [c for c in cards if c["hg"] is None]
-        results = [c for c in cards if c["hg"] is not None]
+    leagues_meta = (fetch_json("/data/leagues.json") or {}).get("leagues") or []
+    season = (fetch_json("/data/leagues.json") or {}).get("season") or "2026/27"
+
+    teams = build_team_index(leagues_meta)
+    site_matches = fixture_matches()
+    csv_matches = season_csv_matches(leagues_meta, teams, season)
+
+    # خريطة الأيام: مفتاح (تاريخ, سلَغ البيت, سلَغ الضيف) عشان مفيش تكرار
+    by_key: dict[tuple[str, str, str], dict] = {}
+    for m in csv_matches:
+        if not m["date"]:
+            continue
+        by_key[(m["date"], m["home_slug"], m["away_slug"])] = m
+    # بيانات الموقع بتغلب: أسماء عربية أدق، ووقت بالساعة المصرية، ورابط صفحة المباراة
+    for m in site_matches:
+        if not m["date"]:
+            continue
+        by_key[(m["date"], m["home_slug"], m["away_slug"])] = m
+
+    matches = [m for m in by_key.values() if m["date"]]
+    days: dict[str, list[dict]] = {}
+    for m in matches:
+        days.setdefault(m["date"], []).append(m)
+    for date, items in days.items():
+        items.sort(key=lambda x: (x.get("time") or "99:99", x.get("league", ""), x.get("home_ar", "")))
+
+    dates = sorted(days.keys())
+    coverage = {"from": dates[0] if dates else "", "to": dates[-1] if dates else ""}
+
+    def on(day_iso: str) -> list[dict]:
+        return days.get(day_iso, [])
+
+    yesterday = iso(today - dt.timedelta(days=1))
+    tomorrow = iso(today + dt.timedelta(days=1))
+
+    played = sorted(
+        (m for m in matches if m["hg"] is not None and m["date"] <= today_iso),
+        key=lambda m: (m["date"], m.get("time") or ""),
+        reverse=True,
+    )
+
+    leagues = []
+    for lg in leagues_meta:
+        slug = lg.get("slug", "")
+        table = parse_standings(lg)
+        league_days = [m for m in matches if m.get("league_slug") == slug]
+        upcoming = sorted(
+            (m for m in league_days if m["date"] >= today_iso),
+            key=lambda m: (m["date"], m.get("time") or "99:99"),
+        )[:20]
+        results = sorted(
+            (m for m in league_days if m["hg"] is not None and m["date"] <= today_iso),
+            key=lambda m: (m["date"], m.get("time") or ""),
+            reverse=True,
+        )[:20]
         leagues.append({
             "slug": slug,
-            "name": name,
-            "table": standings,
-            "upcoming": upcoming[:20],
-            "results": results[:20],
+            "name": lg.get("name_ar", ""),
+            "table": table,
+            "upcoming": upcoming,
+            "results": results,
         })
 
-    matches_html = fetch("/matches/")
-    sections = parse_sections(matches_html)
-    name_to_slug = {l["name"]: l["slug"] for l in leagues}
+    live_rows = [
+        {
+            "slug": m["slug"],
+            "league_code": "",
+            "league": m["league"],
+            "date": m["date"],
+            "time": m["time"],
+            "teams": f"{m['home_ar']} × {m['away_ar']}",
+            "watch": "سيتم الإعلان عن القناة",
+        }
+        for m in site_matches
+        if m["date"] == today_iso and (m.get("status") == "today") and m["hg"] is None
+    ]
 
-    def attach(cards: list[dict]) -> list[dict]:
-        for c in cards:
-            if not c["league_slug"]:
-                c["league_slug"] = name_to_slug.get(c["league"], "")
-        return cards
-
-    today = attach(sections.get("اليوم", []))
-    yesterday = attach(sections.get("أمس", []))
-    tomorrow = attach(sections.get("غداً", []))
-
-    # كل المباريات اللي شفناها، بدون تكرار
-    seen: dict[str, dict] = {}
-    for group in [yesterday, today, tomorrow]:
-        for c in group:
-            seen.setdefault(c["slug"], c)
-    for l in leagues:
-        for c in l["upcoming"] + l["results"]:
-            if c["slug"] in seen:
-                for k, v in c.items():
-                    if not seen[c["slug"]].get(k):
-                        seen[c["slug"]][k] = v
-            else:
-                seen[c["slug"]] = c
-
-    # ملخصات صفحات المباريات النهاردة وبكرة بس (عدد صغير، مش كل الموسم)
-    for c in today + tomorrow:
-        try:
-            info = parse_match_page(fetch(f"/match/{c['slug']}/"))
-            c.update(info)
-        except Exception as exc:  # noqa: BLE001
-            print(f"match page {c['slug']}: {exc}", file=sys.stderr)
-
-    news_html = fetch("/news/")
-    news = parse_news(news_html)
-
-    live_html = fetch("/live/")
-    live_rows = []
-    for m in LIVE_ROW.finditer(live_html):
-        slug, code, lname, date, time, body = m.groups()
-        teams = re.search(r'class="lr-teams"><a[^>]*>([^<]+)</a>', body)
-        watch = re.search(r'class="watch[^"]*">([^<]+)<', body)
-        live_rows.append({
-            "slug": slug,
-            "league_code": code,
-            "league": clean(lname),
-            "date": date,
-            "time": time,
-            "teams": clean(teams.group(1)) if teams else "",
-            "watch": clean(watch.group(1)) if watch else "",
-        })
-
-    # خريطة الاسم الإنجليزي → سلَغ الفريق، من جداول الدوريات (156 فريقاً)
-    name_to_slug: dict[str, str] = {}
-    for l in leagues:
-        for row in l["table"]:
-            name_en = row.get("name_en") or ""
-            if name_en and row.get("team_slug"):
-                name_to_slug[name_en] = row["team_slug"]
-            row["crest"] = crest_url(row.get("team_slug", ""))
-
-    for m in list(seen.values()) + today + yesterday + tomorrow:
-        home_slug = name_to_slug.get(m.get("home", "")) or slugify(m.get("home", ""))
-        away_slug = name_to_slug.get(m.get("away", "")) or slugify(m.get("away", ""))
-        m["home_crest"] = crest_url(home_slug)
-        m["away_crest"] = crest_url(away_slug)
-
-    recent = [c for c in sorted(seen.values(), key=lambda x: (x["date"], x["time"]), reverse=True) if c["hg"] is not None][:40]
+    try:
+        news = parse_news(fetch("/news/"))
+    except Exception as exc:  # noqa: BLE001
+        print(f"news: {exc}", file=sys.stderr)
+        news = []
 
     data = {
         "generated_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "site": "https://khedmetak-eg.github.io/livekora/",
-        "season": "2026/27",
+        "season": season,
         "source": "football-data.co.uk — البيانات معروضة على الموقع نفسه",
-        "today_date": (today[0]["date"] if today else ""),
-        "today": today,
-        "yesterday": yesterday,
-        "tomorrow": tomorrow,
-        "recent": recent,
+        "today_date": today_iso,
+        "coverage": coverage,
+        "today": on(today_iso),
+        "yesterday": on(yesterday),
+        "tomorrow": on(tomorrow),
+        "recent": played[:40],
         "live": live_rows,
+        "days": days,
         "leagues": leagues,
         "news": news,
         "counts": {
-            "matches": len(seen),
+            "matches": len(matches),
+            "days": len(days),
             "leagues": len(leagues),
-            "teams": sum(len(l["table"]) for l in leagues),
+            "teams": len(teams),
             "news": len(news),
         },
     }
@@ -317,9 +460,12 @@ def main() -> int:
     for path in (os.path.join(ROOT, "data", "data.json"), os.path.join(ROOT, "assets", "data.json")):
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, separators=(",", ":"))
+
+    size = os.path.getsize(os.path.join(ROOT, "data", "data.json")) / 1024
     print(
-        f"data.json: {len(today)} today, {len(seen)} matches, {len(leagues)} leagues, "
-        f"{len(news)} news, {len(live_rows)} live rows"
+        f"data.json: {len(on(today_iso))} today, {len(matches)} matches on {len(days)} days "
+        f"({coverage['from']} → {coverage['to']}), {len(leagues)} leagues, {len(news)} news, "
+        f"{size:.0f} KB"
     )
     return 0
 

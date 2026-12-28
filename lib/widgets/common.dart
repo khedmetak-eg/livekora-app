@@ -128,6 +128,7 @@ class MatchCard extends StatelessWidget {
     this.onTap,
     this.watchChannel,
     this.watchUrl,
+    this.showDay = true,
   });
 
   final MatchItem match;
@@ -138,6 +139,9 @@ class MatchCard extends StatelessWidget {
 
   /// رابط المشاهدة الرسمي بعد حل الاسم من مكتبة القنوات.
   final String? watchUrl;
+
+  /// شريحة اليوم على الكارت. بتتقفل في شاشة يوم واحد (التاريخ مكتوب فوق).
+  final bool showDay;
 
   @override
   Widget build(BuildContext context) {
@@ -164,6 +168,8 @@ class MatchCard extends StatelessWidget {
                   ),
                   if (match.played)
                     const StatusChip(label: 'انتهت')
+                  else if (!showDay)
+                    const SizedBox.shrink()
                   else if (match.isToday)
                     const StatusChip(label: 'اليوم', color: Brand.amber)
                   else
