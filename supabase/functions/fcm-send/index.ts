@@ -49,7 +49,13 @@ function b64url(bytes: Uint8Array): string {
 }
 
 function pemToPkcs8(pem: string): Uint8Array {
-  const body = pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  // المفتاح وصل مرة وفي وسط السطور \n مكتوبة حرفين مش سطر حقيقي، والاتنين
+  // دخلوا جسم الـ base64 وخرّبوا التوقيع. بنشيل الاتنين ونسيب البادي بس.
+  const body = pem
+    .replace(/-----[^-]+-----/g, "")
+    .replace(/\\n/g, "")
+    .replace(/\\r/g, "")
+    .replace(/\s+/g, "");
   const raw = atob(body);
   const out = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);

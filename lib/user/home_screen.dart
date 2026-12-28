@@ -173,6 +173,15 @@ class _HomeTabState extends State<HomeTab> {
                   onPick: _pick,
                 ),
               ),
+              // مباراة بدأت قبل نص الليل ولسه شغالة بتفضل تحت يومها، فبنطلعها
+              // هنا فوق أي قائمة عشان متختفيش لمجرد إن التاريخ اتقلب.
+              if (data.live.isNotEmpty) ...[
+                SectionHead(title: 'مباشر الآن', note: _countLabel(data.live.length)),
+                for (final row in data.live)
+                  if (_matchBySlug(data, row.slug) != null)
+                    _matchCard(context, state, _matchBySlug(data, row.slug)!),
+                const SizedBox(height: 6),
+              ],
               SectionHead(
                 title: isToday ? 'مباريات اليوم' : 'مباريات ${arDayMonth(day)}',
                 note: _countLabel(data.matchesOn(day).length),
@@ -212,6 +221,16 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   /// جسم اليوم: المباريات، أو رسالة عربية واضحة لو اليوم فاضي أو مش عندنا فيه بيانات.
+  /// بيدور على المباراة في أي يوم، مش في يوم واحد بس.
+  MatchItem? _matchBySlug(AppData data, String slug) {
+    for (final list in [data.today, data.yesterday, data.tomorrow, data.recent, ...data.days.values]) {
+      for (final m in list) {
+        if (m.slug == slug) return m;
+      }
+    }
+    return null;
+  }
+
   List<Widget> _dayBody(BuildContext context, AppState state, AppData data, String day, bool isToday) {
     final matches = data.matchesOn(day);
     if (!data.coversDay(day)) {
