@@ -120,7 +120,7 @@ class MatchScreen extends StatelessWidget {
           ],
           if (lineup != null) ...[
             const SizedBox(height: 12),
-            _lineupCard(lineup, match),
+            _LineupCard(lineup: lineup, match: match),
           ],
           if (match.summary.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -142,149 +142,6 @@ class MatchScreen extends StatelessWidget {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-
-  /// التشكيل: الفريقين، الخطة، المدرب، الأساسيين بالقميص، والبدلاء.
-  ///
-  /// الأساسيين بيتارسموا على ملعب لما تبقى الإحداثيات موجودة لكل واحد فيهم؛
-  /// لو ناقصة، بنرجع للقايمة زي الأول بدل ما نرسم ملعب غلط.
-  Widget _lineupCard(Lineup lineup, MatchItem match) {
-    final homeSpots = spotsFor(lineup.home);
-    final awaySpots = spotsFor(lineup.away);
-    final onPitch = homeSpots.isNotEmpty && awaySpots.isNotEmpty;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.groups_outlined, size: 18, color: Brand.green),
-                const SizedBox(width: 6),
-                Text('التشكيل', style: Brand.t(14, weight: FontWeight.w800)),
-              ],
-            ),
-            if (onPitch) ...[
-              const SizedBox(height: 10),
-              Text(match.awayAr, style: Brand.t(12, weight: FontWeight.w700, color: Brand.muted)),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: PitchLineup(home: homeSpots, away: awaySpots),
-              ),
-              const SizedBox(height: 6),
-              Text(match.homeAr, style: Brand.t(12, weight: FontWeight.w700, color: Brand.muted)),
-              const SizedBox(height: 14),
-            ] else
-              const SizedBox(height: 10),
-            _lineupSide(match.homeAr, lineup.home, showStarters: !onPitch),
-            const SizedBox(height: 16),
-            _lineupSide(match.awayAr, lineup.away, showStarters: !onPitch),
-            const SizedBox(height: 12),
-            Text(
-              'تم سحب المصدر: PitchAPI',
-              style: Brand.t(10.5, color: Brand.muted, height: 1.6),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _lineupSide(String team, LineupSide side, {required bool showStarters}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                team,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Brand.t(13.5, weight: FontWeight.w800),
-              ),
-            ),
-            if (side.predicted) _chip('متوقع'),
-            if (side.formation.isNotEmpty) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Brand.line2,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  side.formation,
-                  textDirection: TextDirection.ltr,
-                  style: Brand.t(11.5, weight: FontWeight.w700, color: Brand.ink2),
-                ),
-              ),
-            ],
-          ],
-        ),
-        if (side.coach.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text('المدرب: ${side.coach}', style: Brand.t(11.5, color: Brand.muted, height: 1.6)),
-        ],
-        if (showStarters) ...[
-          const SizedBox(height: 6),
-          ...side.starters.map((p) => _playerRow(p)),
-        ],
-        if (side.subs.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text('البدلاء', style: Brand.t(11.5, weight: FontWeight.w700, color: Brand.muted)),
-          const SizedBox(height: 2),
-          ...side.subs.map((p) => _playerRow(p, muted: true)),
-        ],
-      ],
-    );
-  }
-
-  Widget _chip(String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: Brand.greenSoft,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(text, style: Brand.t(10.5, weight: FontWeight.w700, color: Brand.greenDark)),
-    );
-  }
-
-  /// لاعب واحد: رقم القميص في خانة ثابتة، والاسم لاتيني زي ما وصل.
-  Widget _playerRow(LineupPlayer p, {bool muted = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 26,
-            child: Text(
-              p.shirt,
-              textDirection: TextDirection.ltr,
-              style: Brand.t(11.5, weight: FontWeight.w700, color: Brand.muted),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(
-              p.name,
-              textDirection: TextDirection.ltr,
-              textAlign: TextAlign.right,
-              style: Brand.t(
-                12.5,
-                weight: muted ? FontWeight.w500 : FontWeight.w600,
-                color: muted ? Brand.muted : Brand.ink2,
-                height: 1.6,
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -332,6 +189,174 @@ class MatchScreen extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// كارت التشكيل: تابين للفريقين، ملعب للفريق اللي مختار، والبدلاء تحته.
+class _LineupCard extends StatefulWidget {
+  const _LineupCard({required this.lineup, required this.match});
+
+  final Lineup lineup;
+  final MatchItem match;
+
+  @override
+  State<_LineupCard> createState() => _LineupCardState();
+}
+
+class _LineupCardState extends State<_LineupCard> {
+  int _side = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final lineup = widget.lineup;
+    final match = widget.match;
+    final current = _side == 0 ? lineup.home : lineup.away;
+    final team = _side == 0 ? match.homeAr : match.awayAr;
+    final canPitch = current.hasPitch;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.groups_outlined, size: 18, color: Brand.green),
+                const SizedBox(width: 6),
+                Text('التشكيل', style: Brand.t(14, weight: FontWeight.w800)),
+                const Spacer(),
+                if (current.predicted) _chip('متوقع'),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(child: _tab(match.homeAr, 0)),
+                const SizedBox(width: 8),
+                Expanded(child: _tab(match.awayAr, 1)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (canPitch)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: TeamPitch(starters: current.starters, formation: current.formation),
+              )
+            else ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(team, style: Brand.t(13.5, weight: FontWeight.w800)),
+                  ),
+                  if (current.formation.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Brand.line2,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        current.formation,
+                        textDirection: TextDirection.ltr,
+                        style: Brand.t(11.5, weight: FontWeight.w700, color: Brand.ink2),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              ...current.starters.map((p) => _playerRow(p)),
+            ],
+            if (current.coach.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text('المدرب: ${current.coach}',
+                  style: Brand.t(11.5, color: Brand.muted, height: 1.6)),
+            ],
+            if (current.subs.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text('البدلاء', style: Brand.t(11.5, weight: FontWeight.w700, color: Brand.muted)),
+              const SizedBox(height: 2),
+              ...current.subs.map((p) => _playerRow(p, muted: true)),
+            ],
+            const SizedBox(height: 12),
+            Text(
+              'تم سحب المصدر: PitchAPI',
+              style: Brand.t(10.5, color: Brand.muted, height: 1.6),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tab(String name, int index) {
+    final active = _side == index;
+    return GestureDetector(
+      onTap: () => setState(() => _side = index),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: active ? Brand.green : Brand.line2,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Brand.t(
+            12.5,
+            weight: FontWeight.w800,
+            color: active ? Colors.white : Brand.ink2,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _chip(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: Brand.greenSoft,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(text, style: Brand.t(10.5, weight: FontWeight.w700, color: Brand.greenDark)),
+    );
+  }
+
+  /// لاعب واحد في القايمة: رقم القميص في خانة ثابتة، والاسم لاتيني زي ما وصل.
+  Widget _playerRow(LineupPlayer p, {bool muted = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 26,
+            child: Text(
+              p.shirt,
+              textDirection: TextDirection.ltr,
+              style: Brand.t(11.5, weight: FontWeight.w700, color: Brand.muted),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              p.name,
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.right,
+              style: Brand.t(
+                12.5,
+                weight: muted ? FontWeight.w500 : FontWeight.w600,
+                color: muted ? Brand.muted : Brand.ink2,
+                height: 1.6,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

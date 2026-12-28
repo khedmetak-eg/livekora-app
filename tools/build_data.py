@@ -293,6 +293,7 @@ def _lineup_player(raw) -> dict:
         "name": str(raw.get("name") or "").strip(),
         "shirt": "" if raw.get("shirt") in (None, "") else str(raw.get("shirt")).strip(),
         "captain": raw.get("captain") is True,
+        "image": str(raw.get("image_url") or raw.get("photo") or "").strip(),
         "x": round(float(x), 3) if on_pitch else None,
         "y": round(float(y), 3) if on_pitch else None,
     }

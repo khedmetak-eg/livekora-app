@@ -315,6 +315,7 @@ class LineupPlayer {
     required this.name,
     required this.shirt,
     required this.captain,
+    this.photo = '',
     this.x,
     this.y,
   });
@@ -322,6 +323,9 @@ class LineupPlayer {
   final String name;
   final String shirt;
   final bool captain;
+
+  /// صورة اللاعب لو المصدر بعتها. فاضية = بنرسم دايرة برقمه، مفيش صورة بديلة.
+  final String photo;
 
   /// إحداثيات الملعب للأساسي: x من 0 عند مرمى فريقه لـ 1 عند مرمى الخصم،
   /// وy عرض الملعب من 0 لـ 1. البدلاء بيوصلوا من غير إحداثيات.
@@ -334,6 +338,7 @@ class LineupPlayer {
         name: _s(j['name']),
         shirt: _s(j['shirt']),
         captain: j['captain'] == true,
+        photo: _s(j['image']),
         x: _d(j['x']),
         y: _d(j['y']),
       );
