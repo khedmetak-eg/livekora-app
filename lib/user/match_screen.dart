@@ -34,7 +34,9 @@ class MatchScreen extends StatelessWidget {
               child: Column(
                 children: [
                   Text(
-                    '${arDate(match.date)} · ${match.played ? 'انتهت' : arTime(match.time)}',
+                    // نفس القاعدة اللي في الكارت: الحالة الحية أهم من النتيجة،
+                    // عشان القايمة وصفحة المباراة يقولوا نفس الكلام.
+                    '${arDate(match.date)} · ${match.live ? 'مباشر' : match.played ? 'انتهت' : arTime(match.time)}',
                     style: Brand.t(12, color: Brand.muted),
                   ),
                   const SizedBox(height: 14),
