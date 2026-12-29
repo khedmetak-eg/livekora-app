@@ -451,6 +451,8 @@ class MatchEvent {
     this.playerId = '',
     this.offId = '',
     this.onId = '',
+    this.assistId = '',
+    this.assistName = '',
   });
 
   /// goal أو penalty أو own أو yellow أو red أو sub.
@@ -464,6 +466,11 @@ class MatchEvent {
   final String offId;
   final String onId;
 
+  /// صانع الهدف: بيوصل من المصدر لما يكون موجود، وبيفضل فاضي لما يكون مش
+  /// موجود. مفيش استنتاج ولا اسم بيتحسب من الدقيقة ولا من اللاعب اللي جنبه.
+  final String assistId;
+  final String assistName;
+
   bool get isGoal => type == 'goal' || type == 'penalty' || type == 'own';
   bool get isCard => type == 'yellow' || type == 'red';
   bool get isSub => type == 'sub';
@@ -475,6 +482,8 @@ class MatchEvent {
         playerId: _s(j['pid']),
         offId: _s(j['off']),
         onId: _s(j['on']),
+        assistId: _s(j['as']),
+        assistName: _s(j['an']),
       );
 }
 

@@ -22,6 +22,7 @@ class MatchScreen extends StatelessWidget {
     }
     final channel = state.channelFor(slug);
     final lineup = state.data?.lineupFor(slug);
+    final events = state.data?.eventsFor(slug) ?? const <MatchEvent>[];
 
     return Scaffold(
       appBar: AppBar(title: Text(match.league, style: Brand.t(15, weight: FontWeight.w700))),
@@ -125,8 +126,12 @@ class MatchScreen extends StatelessWidget {
             _LineupCard(
               lineup: lineup,
               match: match,
-              events: state.data?.eventsFor(slug) ?? const <MatchEvent>[],
+              events: events,
             ),
+          ],
+          if (lineup != null && events.any((e) => e.isGoal)) ...[
+            const SizedBox(height: 12),
+            _GoalsCard(lineup: lineup, match: match, events: events),
           ],
           if (match.summary.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -386,6 +391,121 @@ class _LineupCardState extends State<_LineupCard> {
                 color: muted ? Brand.muted : Brand.ink2,
                 height: 1.6,
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// كارت الأهداف: كل هدف بدقيقته وصاحبه، وصانعه لو المصدر جاب صانع.
+///
+/// الهدف اللي صاحبه مش في التشكيل مابيتكتبش خالص (مفيش سطر من غير اسم)،
+/// والهدف اللي المصدر مابعتش له صانع بيتكتب من غير سطر صناعة — مفيش سطر
+/// فاضي ولا اسم بيتحسب من الدقيقة ولا من اللاعب اللي جنبه.
+class _GoalsCard extends StatelessWidget {
+  const _GoalsCard({
+    required this.lineup,
+    required this.match,
+    required this.events,
+  });
+
+  final Lineup lineup;
+  final MatchItem match;
+  final List<MatchEvent> events;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = <String, String>{};
+    for (final side in [lineup.home, lineup.away]) {
+      for (final p in [...side.starters, ...side.subs]) {
+        if (p.id.isNotEmpty && p.name.isNotEmpty) names[p.id] = p.name;
+      }
+    }
+    final home = _rows('home', names);
+    final away = _rows('away', names);
+    if (home.isEmpty && away.isEmpty) return const SizedBox.shrink();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.sports_soccer, size: 18, color: Brand.green),
+                const SizedBox(width: 6),
+                Text('الأهداف', style: Brand.t(14, weight: FontWeight.w800)),
+              ],
+            ),
+            if (home.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _team(match.homeAr),
+              ...home,
+            ],
+            if (away.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _team(match.awayAr),
+              ...away,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _rows(String side, Map<String, String> names) {
+    return [
+      for (final e in events)
+        if (e.side == side && e.isGoal && names.containsKey(e.playerId))
+          _row(e, names[e.playerId]!),
+    ];
+  }
+
+  Widget _team(String name) => Padding(
+        padding: const EdgeInsets.only(top: 4, bottom: 2),
+        child: Text(name, style: Brand.t(11.5, weight: FontWeight.w700, color: Brand.muted)),
+      );
+
+  /// سطر هدف واحد: الدقيقة، علامة نوع الهدف، اسم صاحبه، وصانعه لو موجود.
+  Widget _row(MatchEvent e, String scorer) {
+    final color = switch (e.type) {
+      'penalty' => Brand.amber,
+      'own' => Brand.live,
+      _ => Brand.green,
+    };
+    final label = e.type == 'own' ? '$scorer (في مرماه)' : scorer;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 34,
+            child: Text(
+              e.minute,
+              textDirection: TextDirection.ltr,
+              style: Brand.t(11.5, weight: FontWeight.w800, color: Brand.muted, height: 1.6),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Icon(Icons.sports_soccer, size: 13, color: color),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: Brand.t(12.5, weight: FontWeight.w700, color: Brand.ink2, height: 1.6)),
+                if (e.assistName.isNotEmpty)
+                  Text(
+                    'صناعة: ${e.assistName}',
+                    style: Brand.t(11, color: Brand.muted, height: 1.6),
+                  ),
+              ],
             ),
           ),
         ],

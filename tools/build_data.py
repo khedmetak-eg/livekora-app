@@ -294,37 +294,60 @@ def _eg_side(detail: dict, key: str) -> dict:
     }
 
 
-EVENT_TYPES = {
-    "goal": "goal",
-    "penalty": "penalty",
-    "own goal": "own_goal",
-    "yellow card": "yellow",
-    "red card": "red",
-    "substitution": "sub",
-}
-
-
 def _eg_events(detail: dict) -> list[dict]:
+    """أحداث المباراة بمفاتيح التطبيق نفسها (t / side / m / pid)، زي ملف الموقع.
+
+    المصدر بيسمّي التبديل بالإنجليزي («Substitution») والهدف بـ«هدف» مع
+    subTypeId: 1 هدف ميداني، 2 هدف ذاتي، 3 ركلة جزاء. بنعتمد على الرقم مش على
+    الاسم، عشان الاسم بيتغير مع لغة الطلب.
+
+    الهدف العكسي: المصدر بيحط competitorId للفريق اللي استفاد واللاعب من الفريق
+    التاني — بنقلبها عشان الماركر يقع على اللاعب اللي دخّلها في مرماه.
+
+    صانع الهدف: المصدر بيحط اللاعب اللي صنع في extraPlayers على الأهداف
+    الميدانية بس (مش الجزاء ولا العكسي، ومش دايمًا موجود). لو مش موجود بنسيب
+    السطر فاضي — مفيش صانع مخترع ولا استنتاج من حد تاني.
+    """
     home_id = (detail.get("homeCompetitor") or {}).get("id")
-    members = {m.get("id"): m for m in (detail.get("members") or [])}
+    members = {str(m.get("id")): m for m in (detail.get("members") or [])}
     out = []
     for ev in detail.get("events") or []:
-        name = str(((ev.get("eventType") or {}).get("name") or "")).strip().lower()
-        kind = EVENT_TYPES.get(name)
-        if not kind:
-            continue
+        et = ev.get("eventType") or {}
+        name = str(et.get("name") or "").strip()
+        sub_id = et.get("subTypeId")
         side = "home" if ev.get("competitorId") == home_id else "away"
-        row = {
-            "type": kind,
-            "side": side,
-            "minute": str(ev.get("gameTimeDisplay") or ""),
-            "playerId": str(ev.get("playerId") or ""),
-        }
-        # التبديل: اللاعب اللي خارج، واللي داخل في حدث تاني بنفس الدقيقة.
-        if kind == "sub":
-            row["offId"] = row.pop("playerId")
-            extra = ev.get("extraPlayers") or []
-            row["onId"] = str(extra[0]) if extra else ""
+        minute = str(ev.get("gameTimeDisplay") or "").strip()
+        extra = [str(x) for x in (ev.get("extraPlayers") or [])]
+
+        # التبديل: اللاعب اللي خارج، واللي داخل في extraPlayers.
+        if name.lower() == "substitution":
+            off = str(ev.get("playerId") or "")
+            on = extra[0] if extra else ""
+            if not off and not on:
+                continue
+            out.append({"t": "sub", "side": side, "m": minute, "off": off, "on": on})
+            continue
+
+        if name == "هدف":
+            kind = {2: "own", 3: "penalty"}.get(sub_id, "goal")
+        elif "صفراء" in name:
+            kind = "yellow"
+        elif "حمراء" in name:
+            kind = "red"
+        else:
+            continue
+
+        player = str(ev.get("playerId") or "")
+        if not player:
+            continue
+        if kind == "own":
+            side = "away" if side == "home" else "home"
+        row = {"t": kind, "side": side, "m": minute, "pid": player}
+        if kind == "goal" and extra and extra[0] != player:
+            assist = str((members.get(extra[0]) or {}).get("name") or "").strip()
+            if assist:
+                row["as"] = extra[0]
+                row["an"] = assist
         out.append(row)
     return out
 
