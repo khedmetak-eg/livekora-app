@@ -179,6 +179,235 @@ def fetch_json(path: str):
         return None
 
 
+# ---------------------------------------------------------------- الدوري المصري
+# 365scores: واجهة موقعهم نفسها، مجانية من غير مفتاح. بتغطي الدوري المصري
+# (المسابقة 552) بالتشكيل والإحداثيات والأحداث والترتيب وصور اللاعبين.
+# الأسماء عربية بـ langId=27، والسلَغ من nameForURL.
+SCORES365 = "https://webws.365scores.com/web"
+EG_COMP = "552"
+EG_LEAGUE = "الدوري المصري"
+EG_LEAGUE_SLUG = "egyptian-premier-league"
+
+
+def _s365(path: str):
+    req = urllib.request.Request(
+        f"{SCORES365}{path}",
+        headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.365scores.com/"},
+    )
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+def _eg_games(start_iso: str, end_iso: str) -> list[dict]:
+    def dmy(value: str) -> str:
+        y, m, d = value.split("-")
+        return f"{d}/{m}/{y}"
+    try:
+        data = _s365(
+            f"/games/?appTypeId=5&langId=27&timezoneName=Africa/Cairo"
+            f"&competitions={EG_COMP}&startDate={dmy(start_iso)}&endDate={dmy(end_iso)}"
+        )
+        return data.get("games") or []
+    except Exception as exc:  # noqa: BLE001
+        print(f"365 games: {exc}", file=sys.stderr)
+        return []
+
+
+def _eg_detail(game_id) -> dict:
+    try:
+        return (_s365(f"/game/?gameId={game_id}&appTypeId=5&langId=27&timezoneName=Africa/Cairo") or {}).get("game") or {}
+    except Exception as exc:  # noqa: BLE001
+        print(f"365 game {game_id}: {exc}", file=sys.stderr)
+        return {}
+
+
+def _eg_photo(athlete_id, version) -> str:
+    if not athlete_id:
+        return ""
+    return (
+        "https://imagecache.365scores.com/image/upload/f_png,w_160,h_160,c_limit/"
+        f"v{version or 1}/Athletes/{athlete_id}.png"
+    )
+
+
+def _eg_crest(comp: dict) -> str:
+    cid = comp.get("id")
+    if not cid:
+        return ""
+    return (
+        "https://imagecache.365scores.com/image/upload/f_png,w_44/"
+        f"v{comp.get('imageVersion') or 1}/Competitors/{cid}.png"
+    )
+
+
+def _eg_status(group) -> str:
+    try:
+        g = int(group)
+    except (TypeError, ValueError):
+        return "upcoming"
+    if g == 4:
+        return "done"
+    if g in (2, 3):
+        return "live"
+    return "upcoming"
+
+
+def _eg_side(detail: dict, key: str) -> dict:
+    comp = detail.get(key) or {}
+    lineup = comp.get("lineups") or {}
+    members = detail.get("members") or []
+    by_id = {m.get("id"): m for m in members if m.get("id") is not None}
+    players = lineup.get("members") or []
+
+    starters, subs = [], []
+    for pl in players:
+        info = by_id.get(pl.get("id")) or {}
+        pos = (pl.get("position") or {}).get("name") or ""
+        shirt = info.get("jerseyNumber")
+        spot = pl.get("yardFormation") or {}
+        row = {
+            "id": str(pl.get("id") or ""),
+            "name": info.get("name") or "",
+            "shirt": str(shirt) if shirt is not None else "",
+            "captain": bool(pl.get("isCaptain")),
+            "image": _eg_photo(info.get("athleteId"), info.get("imageVersion")),
+            "position": pos,
+        }
+        if int(pl.get("status") or 0) == 1:
+            side_pct = spot.get("fieldSide")
+            line = spot.get("fieldLine")
+            if side_pct is not None and line is not None:
+                row["x"] = round(float(line) / 100.0, 3)
+                row["y"] = round(float(side_pct) / 100.0, 3)
+            starters.append(row)
+        else:
+            subs.append(row)
+
+    return {
+        "formation": lineup.get("formation") or "",
+        "coach": "",
+        "confirmed": str(lineup.get("status") or "").lower() in ("confirmed", "مؤكد"),
+        "starters": starters,
+        "subs": subs,
+    }
+
+
+EVENT_TYPES = {
+    "goal": "goal",
+    "penalty": "penalty",
+    "own goal": "own_goal",
+    "yellow card": "yellow",
+    "red card": "red",
+    "substitution": "sub",
+}
+
+
+def _eg_events(detail: dict) -> list[dict]:
+    home_id = (detail.get("homeCompetitor") or {}).get("id")
+    members = {m.get("id"): m for m in (detail.get("members") or [])}
+    out = []
+    for ev in detail.get("events") or []:
+        name = str(((ev.get("eventType") or {}).get("name") or "")).strip().lower()
+        kind = EVENT_TYPES.get(name)
+        if not kind:
+            continue
+        side = "home" if ev.get("competitorId") == home_id else "away"
+        row = {
+            "type": kind,
+            "side": side,
+            "minute": str(ev.get("gameTimeDisplay") or ""),
+            "playerId": str(ev.get("playerId") or ""),
+        }
+        # التبديل: اللاعب اللي خارج، واللي داخل في حدث تاني بنفس الدقيقة.
+        if kind == "sub":
+            row["offId"] = row.pop("playerId")
+            extra = ev.get("extraPlayers") or []
+            row["onId"] = str(extra[0]) if extra else ""
+        out.append(row)
+    return out
+
+
+def egypt_bundle(days_iso: list[str]) -> dict:
+    """مباريات الدوري المصري في المدى المطلوب، بالتشكيل والأحداث والترتيب."""
+    out = {"days": {}, "lineups": {}, "events": {}, "league": None}
+    if not days_iso:
+        return out
+    games = _eg_games(min(days_iso), max(days_iso))
+    for g in games:
+        home, away = g.get("homeCompetitor") or {}, g.get("awayCompetitor") or {}
+        slug = f"{home.get('nameForURL','')}-{away.get('nameForURL','')}-{str(g.get('startTime') or '')[:10]}"
+        if slug.startswith("-") or "-" == slug[0]:
+            continue
+        day = str(g.get("startTime") or "")[:10]
+        status = _eg_status(g.get("statusGroup"))
+        hs, as_ = home.get("score"), away.get("score")
+        row = {
+            "slug": slug,
+            "date": day,
+            "time": str(g.get("startTime") or "")[11:16],
+            "league_slug": EG_LEAGUE_SLUG,
+            "league": EG_LEAGUE,
+            "home_ar": home.get("name") or "",
+            "away_ar": away.get("name") or "",
+            "home_slug": home.get("nameForURL") or "",
+            "away_slug": away.get("nameForURL") or "",
+            "home_crest": _eg_crest(home),
+            "away_crest": _eg_crest(away),
+            "status": status,
+            "hg": int(hs) if hs is not None else None,
+            "ag": int(as_) if as_ is not None else None,
+            "summary": "",
+            "stats": "",
+            "referee": "",
+            "round": str(g.get("roundName") or ""),
+            "venue": "",
+            "home_en": home.get("name") or "",
+            "away_en": away.get("name") or "",
+        }
+        out["days"].setdefault(day, []).append(row)
+
+        if g.get("hasLineups"):
+            detail = _eg_detail(g.get("id"))
+            if detail:
+                home_side = _eg_side(detail, "homeCompetitor")
+                away_side = _eg_side(detail, "awayCompetitor")
+                if home_side["starters"] or away_side["starters"]:
+                    out["lineups"][slug] = {"home": home_side, "away": away_side}
+                events = _eg_events(detail)
+                if events:
+                    out["events"][slug] = events
+
+    # الترتيب
+    try:
+        st = _s365(f"/standings/?competitions={EG_COMP}&live=false&langId=27&timezoneName=Africa/Cairo")
+        rows = ((st.get("standings") or [{}])[0] or {}).get("rows") or []
+        table = []
+        for r in rows:
+            comp = r.get("competitor") or {}
+            table.append({
+                "rank": r.get("position") or r.get("rank"),
+                "team": comp.get("name") or "",
+                "slug": comp.get("nameForURL") or "",
+                "played": r.get("gamePlayed"),
+                "won": r.get("gamesWon"),
+                "drawn": r.get("gamesEven"),
+                "lost": r.get("gamesLost"),
+                "gf": r.get("for"),
+                "ga": r.get("against"),
+                "points": int(r["points"]) if isinstance(r.get("points"), float) else r.get("points"),
+            })
+        out["league"] = {
+            "slug": EG_LEAGUE_SLUG,
+            "name": EG_LEAGUE,
+            "table": table,
+            "upcoming": [],
+            "results": [],
+        }
+    except Exception as exc:  # noqa: BLE001
+        print(f"365 standings: {exc}", file=sys.stderr)
+    return out
+
+
 # ---------------------------------------------------------------- تواريخ القاهرة
 
 def _last_weekday(year: int, month: int, weekday: int) -> dt.date:
@@ -647,6 +876,17 @@ def main() -> int:
     days: dict[str, list[dict]] = {}
     for m in matches:
         days.setdefault(m["date"], []).append(m)
+    # الدوري المصري: مصدره مش الموقع، فبينضاف هنا بالتشكيل والأحداث بتاعته.
+    try:
+        eg_days = [iso(today + dt.timedelta(days=n)) for n in range(-3, 4)]
+        eg = egypt_bundle(eg_days)
+        for day, rows in eg["days"].items():
+            days.setdefault(day, []).extend(rows)
+        eg_lineups, eg_events, eg_league = eg["lineups"], eg["events"], eg["league"]
+    except Exception as exc:  # noqa: BLE001
+        print(f"egypt: {exc}", file=sys.stderr)
+        eg_lineups, eg_events, eg_league = {}, {}, None
+
     for date, items in days.items():
         items.sort(key=lambda x: (x.get("time") or "99:99", x.get("league", ""), x.get("home_ar", "")))
 
@@ -712,6 +952,10 @@ def main() -> int:
 
     lineups_map = lineups()
     events_map = match_events()
+    lineups_map.update(eg_lineups)
+    events_map.update(eg_events)
+    if eg_league:
+        leagues.append(eg_league)
 
     data = {
         "generated_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
