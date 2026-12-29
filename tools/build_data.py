@@ -269,7 +269,8 @@ def _eg_side(detail: dict, key: str) -> dict:
         row = {
             "id": str(pl.get("id") or ""),
             "name": info.get("name") or "",
-            "shirt": str(shirt) if shirt is not None else "",
+            # القميص -1 معناها مش معروف، مش رقم حقيقي.
+            "shirt": str(shirt) if isinstance(shirt, (int, float)) and shirt >= 0 else "",
             "captain": bool(pl.get("isCaptain")),
             "image": _eg_photo(info.get("athleteId"), info.get("imageVersion")),
             "position": pos,
@@ -345,7 +346,8 @@ def egypt_bundle(days_iso: list[str]) -> dict:
         row = {
             "slug": slug,
             "date": day,
-            "time": str(g.get("startTime") or "")[11:16],
+            # المصدر بيحط 00:00 لما الوقت لسه مش محدد؛ بنسيبه فاضي بدل نص الليل.
+            "time": ("" if str(g.get("startTime") or "")[11:16] in ("00:00", "") else str(g.get("startTime") or "")[11:16]),
             "league_slug": EG_LEAGUE_SLUG,
             "league": EG_LEAGUE,
             "home_ar": home.get("name") or "",
