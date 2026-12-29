@@ -309,6 +309,14 @@ Deno.serve(async (req) => {
       } else {
         out.tokenBody = text.slice(0, 200);
       }
+      // نفس الخطوة بالظبط، بس عن طريق الدالة اللي المسار الحقيقي بيناديها.
+      // لو دي نجحت واللي فوق فشل (أو العكس) يبقى الفرق في الدالة نفسها.
+      try {
+        const viaFn = await accessToken(sa);
+        out.fnTokenLen = viaFn.length;
+      } catch (e) {
+        out.fnError = String(e).slice(0, 200);
+      }
     } catch (e) {
       out.error = String(e).slice(0, 300);
     }
