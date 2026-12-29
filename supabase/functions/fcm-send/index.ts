@@ -97,9 +97,15 @@ async function accessToken(sa: { client_email: string; private_key: string }): P
       assertion: jwt,
     }),
   });
-  const json = await res.json();
-  if (!json.access_token) throw new Error(`token: ${JSON.stringify(json)}`);
-  return json.access_token as string;
+  const text = await res.text();
+  let json: { access_token?: string } = {};
+  try {
+    json = JSON.parse(text);
+  } catch (_) {
+    throw new Error(`token: not json: ${text.slice(0, 120)}`);
+  }
+  if (!json.access_token) throw new Error(`token: ${text.slice(0, 200)}`);
+  return json.access_token;
 }
 
 /// توبيك التطبيق هو سلَغ الفريق. السلَغ والأسماء العربية من fixtures، ومعرّف
@@ -267,6 +273,12 @@ Deno.serve(async (req) => {
       out.parsed = true;
       out.keyLen = sa.private_key.length;
       out.keySha256 = await sha(sa.private_key);
+            try {
+        const viaFn = await accessToken(sa);
+        out.fnTokenLen = viaFn.length;
+      } catch (e) {
+        out.fnError = String(e).slice(0, 200);
+      }
       const now = Math.floor(Date.now() / 1000);
       const header = b64url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
       const claim = b64url(new TextEncoder().encode(JSON.stringify({
@@ -308,14 +320,6 @@ Deno.serve(async (req) => {
         }
       } else {
         out.tokenBody = text.slice(0, 200);
-      }
-      // نفس الخطوة بالظبط، بس عن طريق الدالة اللي المسار الحقيقي بيناديها.
-      // لو دي نجحت واللي فوق فشل (أو العكس) يبقى الفرق في الدالة نفسها.
-      try {
-        const viaFn = await accessToken(sa);
-        out.fnTokenLen = viaFn.length;
-      } catch (e) {
-        out.fnError = String(e).slice(0, 200);
       }
     } catch (e) {
       out.error = String(e).slice(0, 300);
