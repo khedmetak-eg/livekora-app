@@ -317,6 +317,10 @@ Deno.serve(async (req) => {
   let unmapped = 0;
   let polled = 0;
   const timings: Record<string, number> = {};
+  // معرّف كل رسالة قبلها فايربيز (projects/<project>/messages/<id>). ده الدليل
+  // إن الرسالة اتبعتت فعلًا، مش عدد بس: بيرجع في الرد عشان نقدر نتأكد من غير
+  // ما ندور في اللوجز.
+  const accepted: string[] = [];
 
   async function send(msg: Msg, firstSeen: number): Promise<void> {
     const started = Date.now();
@@ -337,6 +341,8 @@ Deno.serve(async (req) => {
     );
     if (push.ok) {
       sent++;
+      const body = await push.json().catch(() => null) as { name?: string } | null;
+      if (body?.name) accepted.push(String(body.name));
       // الرقم اللي بنقيسه: من أول ما الدالة شافت الحدث لحد ما الطلب خرج.
       const lag = started - firstSeen;
       timings[msg.data.match] = lag;
@@ -480,5 +486,5 @@ Deno.serve(async (req) => {
     await tick(false);
   }
 
-  return Response.json({ ok: true, sent, failed, unmapped, polled, skippedByCap, timings });
+  return Response.json({ ok: true, sent, failed, unmapped, polled, skippedByCap, timings, accepted });
 });
