@@ -251,6 +251,70 @@ Deno.serve(async (req) => {
     return new Response("method", { status: 405 });
   }
   if (!tokenOk(req)) return new Response("forbidden", { status: 403 });
+
+  // تشخيص لمرة واحدة: بصمة السر كما وصله دينو فعلًا، وأطوال أجزاء الـ JWT،
+  // ورد جوجل. مفيش أي جزء من المفتاح في الرد. بيتنادى بـ ?diag=1 وبنفس توكن
+  // الـ cron، ومابيلمسش مسار الإرسال.
+  if (new URL(req.url).searchParams.get("diag") === "1") {
+    const raw = Deno.env.get("FCM_SERVICE_ACCOUNT") ?? "";
+    const sha = async (s: string) => {
+      const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+      return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    };
+    const out: Record<string, unknown> = { secretLen: raw.length, secretSha256: await sha(raw) };
+    try {
+      const sa = JSON.parse(raw) as { client_email: string; private_key: string };
+      out.parsed = true;
+      out.keyLen = sa.private_key.length;
+      out.keySha256 = await sha(sa.private_key);
+      const now = Math.floor(Date.now() / 1000);
+      const header = b64url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
+      const claim = b64url(new TextEncoder().encode(JSON.stringify({
+        iss: sa.client_email,
+        scope: "https://www.googleapis.com/auth/firebase.messaging",
+        aud: "https://oauth2.googleapis.com/token",
+        iat: now,
+        exp: now + 3600,
+      })));
+      const key = await crypto.subtle.importKey(
+        "pkcs8",
+        pemToPkcs8(sa.private_key),
+        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+        false,
+        ["sign"],
+      );
+      const sig = await crypto.subtle.sign(
+        "RSASSA-PKCS1-v1_5",
+        key,
+        new TextEncoder().encode(`${header}.${claim}`),
+      );
+      const jwt = `${header}.${claim}.${b64url(new Uint8Array(sig))}`;
+      out.jwtLens = [header.length, claim.length, jwt.split(".")[2].length];
+      const res = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+          assertion: jwt,
+        }),
+      });
+      const text = await res.text();
+      out.tokenStatus = res.status;
+      if (res.ok) {
+        try {
+          out.tokenLen = String(JSON.parse(text).access_token ?? "").length;
+        } catch (_) {
+          out.tokenLen = -1;
+        }
+      } else {
+        out.tokenBody = text.slice(0, 200);
+      }
+    } catch (e) {
+      out.error = String(e).slice(0, 300);
+    }
+    return Response.json(out);
+  }
+
   const saRaw = Deno.env.get("FCM_SERVICE_ACCOUNT");
   if (!saRaw) return Response.json({ ok: false, error: "FCM_SERVICE_ACCOUNT missing" }, { status: 500 });
   if (!Deno.env.get("PITCHAPI_KEY")) {
