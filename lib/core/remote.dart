@@ -16,8 +16,14 @@ class Remote {
   static const Duration timeout = Duration(seconds: 9);
 
   Future<Map<String, dynamic>> fetchDataRaw() async {
+    // كاسر كاش: الملف بيتولد من جديد كل شوية، والـ CDN بيسيب نسخة قديمة
+    // لنفس المسار. من غيره التصحيح بيقعد مستخبي ورا نسخة قديمة.
+    final bust = DateTime.now().millisecondsSinceEpoch;
     final res = await http
-        .get(Uri.parse(AppConfig.dataUrl), headers: const {'Accept': 'application/json'})
+        .get(
+          Uri.parse('${AppConfig.dataUrl}?v=$bust'),
+          headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
+        )
         .timeout(timeout);
     if (res.statusCode != 200) {
       throw RemoteError('الملف رجع بحالة ${res.statusCode}');

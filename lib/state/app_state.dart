@@ -41,11 +41,19 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     final cached = await store.readData();
     if (cached != null) {
-      _base = AppData.fromJson(cached);
-      data = _base;
-      dataAt = await store.readDataAt();
-      loading = false;
-      notifyListeners();
+      // النسخة المحفوظة بتتعرض للقراءة السريعة بس، ومش بنثق في حالتها
+      // ونتيجتها: لو عمرها أكتر من عشر دقايق مش بنعرضها خالص، عشان مباراة
+      // خلصت أو بدأت ما تفضلش شايلة الحالة القديمة على الشاشة.
+      final at = await store.readDataAt();
+      final age = at == null ? null : DateTime.now().toUtc().difference(at);
+      final freshEnough = age != null && age.inMinutes < 10;
+      if (freshEnough) {
+        _base = AppData.fromJson(cached);
+        data = _base;
+        dataAt = at;
+        loading = false;
+        notifyListeners();
+      }
     }
     if (data == null) {
       await _loadBundled();
