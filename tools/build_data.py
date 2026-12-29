@@ -241,13 +241,14 @@ def _eg_crest(comp: dict) -> str:
 
 
 def _eg_status(group) -> str:
+    """مجموعة الحالة عند المصدر: 4 انتهت، 3 بتحصل دلوقتي، 2 لسه، 1 مؤجلة."""
     try:
         g = int(group)
     except (TypeError, ValueError):
         return "upcoming"
     if g == 4:
         return "done"
-    if g in (2, 3):
+    if g == 3:
         return "live"
     return "upcoming"
 
@@ -354,8 +355,9 @@ def egypt_bundle(days_iso: list[str]) -> dict:
             "home_crest": _eg_crest(home),
             "away_crest": _eg_crest(away),
             "status": status,
-            "hg": int(hs) if hs is not None else None,
-            "ag": int(as_) if as_ is not None else None,
+            # المصدر بيحط -1 لما لسه مفيش نتيجة، مش صفر.
+            "hg": int(hs) if isinstance(hs, (int, float)) and hs >= 0 else None,
+            "ag": int(as_) if isinstance(as_, (int, float)) and as_ >= 0 else None,
             "summary": "",
             "stats": "",
             "referee": "",
