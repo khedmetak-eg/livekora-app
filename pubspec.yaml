@@ -1,7 +1,7 @@
 name: livekora
 description: "لايف كورة — مباريات ونتائج وجداول الدوريات"
 publish_to: 'none'
-version: 1.0.25+28
+version: 1.0.26+29
 
 environment:
   sdk: ^3.5.0
@@ -33,6 +33,7 @@ flutter:
   assets:
     - assets/data.json
     - assets/crests/
+    - assets/leagues/
   fonts:
     - family: Cairo
       fonts:

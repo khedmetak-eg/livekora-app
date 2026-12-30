@@ -270,7 +270,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Widget _sectionHeader(_Section sec) {
     return Row(
       children: [
-        Monogram(sec.name, size: 24),
+        SizedBox(
+          width: 24,
+          height: 24,
+          child: Image.asset(
+            'assets/leagues/${sec.slug}.png',
+            width: 24,
+            height: 24,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (_, __, ___) => Monogram(sec.name, size: 24),
+          ),
+        ),
         const SizedBox(width: 8),
         Expanded(
           child: Text(sec.name, style: Brand.t(12.5, weight: FontWeight.w800, color: Brand.ink2)),
@@ -285,50 +296,64 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return Material(
       color: Brand.line2.withOpacity(0.45),
       borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: _enabled ? () => _toggleTeam(t.slug) : null,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(2, 4, 2, 6),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Crest(url: t.crest, name: t.name, size: 36),
-                  Positioned(
-                    top: -10,
-                    right: -14,
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: _enabled ? () => _toggleTeam(t.slug) : null,
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Icon(
-                          picked ? Icons.star_rounded : Icons.star_border_rounded,
-                          size: 19,
-                          color: picked ? _gold : Brand.muted,
-                        ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: InkWell(
+              onTap: _enabled ? () => _toggleTeam(t.slug) : null,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(2, 6, 2, 6),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Crest(url: t.crest, name: t.name, size: 36),
+                    const SizedBox(height: 4),
+                    Text(
+                      t.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: Brand.t(10.5, weight: FontWeight.w700, height: 1.35, color: Brand.ink2),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            right: 0,
+            child: Semantics(
+              button: true,
+              selected: picked,
+              label: picked ? 'إلغاء اختيار ${t.name}' : 'اختيار ${t.name}',
+              child: Material(
+                color: Colors.transparent,
+                child: InkResponse(
+                  customBorder: const CircleBorder(),
+                  radius: 22,
+                  onTap: _enabled ? () => _toggleTeam(t.slug) : null,
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Center(
+                      child: Icon(
+                        picked ? Icons.star_rounded : Icons.star_border_rounded,
+                        size: 20,
+                        color: picked ? _gold : Brand.muted,
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                t.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: Brand.t(10.5, weight: FontWeight.w700, height: 1.35, color: Brand.ink2),
-              ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
+
 }
 
 /// لون النجمة المختارة.
