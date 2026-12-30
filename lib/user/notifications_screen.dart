@@ -97,7 +97,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
     final out = byLeague.entries
         .where((e) => e.value.isNotEmpty)
-        .map((e) => _Section(e.key, e.value.first.league, e.value))
+        .map((e) => _Section(
+              e.key,
+              e.value.first.league,
+              e.value..sort((a, b) => arKey(a.name).compareTo(arKey(b.name))),
+            ))
         .toList();
     out.sort((a, b) {
       const egypt = 'egyptian-premier-league';
@@ -241,14 +245,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   const SizedBox(height: 10),
                   _sectionHeader(sec),
                   const SizedBox(height: 6),
-                  GridView.count(
-                    crossAxisCount: 3,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 1.02,
-                    children: [for (final t in sec.teams) _tile(t)],
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: GridView.count(
+                        crossAxisCount: 3,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        childAspectRatio: 1.15,
+                        children: [for (final t in sec.teams) _tile(t)],
+                      ),
+                    ),
                   ),
                 ],
               ],
