@@ -4,6 +4,7 @@ import '../app_scope.dart';
 import '../core/brand.dart';
 import '../core/models.dart';
 import '../core/push.dart';
+import '../widgets/common.dart';
 
 /// شاشة الإشعارات: إذن مرة واحدة، بعدين فريق (أو تلاتة)، وكل نوع إشعار ليه
 /// مفتاح لوحده — الأهداف والجزاء وهدف في مرماه والحمرا والشوطين والنهاية
@@ -49,22 +50,61 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     });
   }
 
-  /// الفرق من مباريات التطبيق نفسها: السلَغ هو المفتاح اللي بنشترك بيه.
+  /// الفرق من مباريات التطبيق نفسها: السلَغ هو المفتاح اللي بنشترك بيه،
+  /// والشعار والدوري بييجوا من نفس المباراة.
   List<_Team> _teamsFrom(AppData? data) {
     final seen = <String, _Team>{};
     if (data != null) {
       for (final list in data.days.values) {
         for (final m in list) {
           if (m.homeSlug.isNotEmpty) {
-            seen[m.homeSlug] = _Team(m.homeSlug, m.homeAr);
+            seen[m.homeSlug] = _Team(m.homeSlug, m.homeAr, m.homeCrest, m.leagueSlug, m.league);
           }
           if (m.awaySlug.isNotEmpty) {
-            seen[m.awaySlug] = _Team(m.awaySlug, m.awayAr);
+            seen[m.awaySlug] = _Team(m.awaySlug, m.awayAr, m.awayCrest, m.leagueSlug, m.league);
           }
         }
       }
     }
-    final out = seen.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+    final out = seen.values.toList()..sort((a, b) => arKey(a.name).compareTo(arKey(b.name)));
+    return out;
+  }
+
+  /// ترتيب عربي: بنشيل التشكيل ونوحّد الألف والهمزة والتاء المربوطة والياء،
+  /// عشان «أحمد» و«احمد» و«إسماعيل» يقعوا في مكانهم الصح في القايمة.
+  static String arKey(String input) {
+    var t = input.trim();
+    const marks = [
+      '\u064B', '\u064C', '\u064D', '\u064E', '\u064F',
+      '\u0650', '\u0651', '\u0652', '\u0670', '\u0640',
+    ];
+    for (final m in marks) {
+      t = t.replaceAll(m, '');
+    }
+    return t
+        .replaceAll(RegExp('[أإآٱ]'), 'ا')
+        .replaceAll('ة', 'ه')
+        .replaceAll('ى', 'ي')
+        .replaceAll('ئ', 'ي')
+        .replaceAll('ؤ', 'و');
+  }
+
+  /// الأقسام: كل دوري بفرقه. الدوري المصري الأول وبعده الباقي بالاسم العربي.
+  List<_Section> _sections() {
+    final byLeague = <String, List<_Team>>{};
+    for (final t in _all) {
+      (byLeague[t.leagueSlug] ??= <_Team>[]).add(t);
+    }
+    final out = byLeague.entries
+        .where((e) => e.value.isNotEmpty)
+        .map((e) => _Section(e.key, e.value.first.league, e.value))
+        .toList();
+    out.sort((a, b) {
+      const egypt = 'egyptian-premier-league';
+      if (a.slug == egypt) return -1;
+      if (b.slug == egypt) return 1;
+      return arKey(a.name).compareTo(arKey(b.name));
+    });
     return out;
   }
 
@@ -196,40 +236,109 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 const SizedBox(height: 14),
                 Text('اختار فريقك', style: Brand.t(13.5, weight: FontWeight.w800)),
                 Text('تلات فرق بحد أقصى', style: Brand.t(11.5, color: Brand.muted)),
-                const SizedBox(height: 8),
-                ..._all.map((t) => _teamRow(t)),
+                const SizedBox(height: 6),
+                for (final sec in _sections()) ...[
+                  const SizedBox(height: 10),
+                  _sectionHeader(sec),
+                  const SizedBox(height: 6),
+                  GridView.count(
+                    crossAxisCount: 3,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: 1.02,
+                    children: [for (final t in sec.teams) _tile(t)],
+                  ),
+                ],
               ],
             ),
     );
   }
 
-  Widget _teamRow(_Team t) {
+  /// رأس القسم: شعار الدوري واسمه. مفيش شعار لدوري في أي مصدر، فالشعار
+  /// دايرة بحرف الاسم — علامة مقصودة، مش مربع فاضي.
+  Widget _sectionHeader(_Section sec) {
+    return Row(
+      children: [
+        Monogram(sec.name, size: 24),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(sec.name, style: Brand.t(12.5, weight: FontWeight.w800, color: Brand.ink2)),
+        ),
+      ],
+    );
+  }
+
+  /// خانة فريق: الشعار، النجمة كزر اختيار على حرف الشعار، والاسم تحته.
+  Widget _tile(_Team t) {
     final picked = _teams.contains(t.slug);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
+    return Material(
+      color: Brand.line2.withOpacity(0.45),
+      borderRadius: BorderRadius.circular(10),
       child: InkWell(
+        borderRadius: BorderRadius.circular(10),
         onTap: _enabled ? () => _toggleTeam(t.slug) : null,
-        child: Row(
-          children: [
-            Icon(
-              picked ? Icons.check_box : Icons.check_box_outline_blank,
-              size: 20,
-              color: picked ? Brand.green : Brand.muted,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(t.name, style: Brand.t(13, weight: FontWeight.w600, height: 1.9)),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(2, 4, 2, 6),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Crest(url: t.crest, name: t.name, size: 36),
+                  Positioned(
+                    top: -10,
+                    right: -14,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: _enabled ? () => _toggleTeam(t.slug) : null,
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Icon(
+                          picked ? Icons.star_rounded : Icons.star_border_rounded,
+                          size: 19,
+                          color: picked ? _gold : Brand.muted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                t.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Brand.t(10.5, weight: FontWeight.w700, height: 1.35, color: Brand.ink2),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _Team {
-  const _Team(this.slug, this.name);
+/// لون النجمة المختارة.
+const Color _gold = Color(0xFFE0A200);
+
+class _Section {
+  const _Section(this.slug, this.name, this.teams);
 
   final String slug;
   final String name;
+  final List<_Team> teams;
+}
+
+class _Team {
+  const _Team(this.slug, this.name, this.crest, this.leagueSlug, this.league);
+
+  final String slug;
+  final String name;
+  final String crest;
+  final String leagueSlug;
+  final String league;
 }

@@ -493,6 +493,41 @@ def _ar_name(site_ar, english: str) -> str:
     return AR_FALLBACK.get(norm(english), english)
 
 
+# ملف المباريات عند الموقع بيستخدم سلَغ مختلف عن جدول الترتيب لنفس النادي
+# (barca مقابل barcelona، atleti مقابل ath-madrid...). جدول الترتيب هو اللي
+# فيه الاسم العربي، فبنوصل السلَغين هنا بدل ما نكتب ترجمة بايدينا. السلَغ
+# نفسه مش بيتغير لأنه مفتاح توبيك الإشعارات.
+SLUG_ALIAS = {
+    "barca": "barcelona",
+    "atleti": "ath-madrid",
+    "espanyol": "espanol",
+    "rayo-vallecano": "vallecano",
+    "angers-sco": "angers",
+    "stade-rennais": "rennes",
+    "venezia-fc": "venezia",
+}
+
+
+def _team_ar(team: dict, index: dict[str, dict]) -> str:
+    """الاسم العربي لفريق من ملف المباريات: من جدول الترتيب بالأساس.
+
+    ملف المباريات بيكتب الاسم اللاتيني في name_ar لما مصدره ملوش اسم عربي،
+    فبنروح لجدول الترتيب (نفس المصدر) وناخد الاسم العربي من هناك.
+    """
+    slug = str(team.get("slug") or "")
+    raw = str(team.get("name_ar") or "")
+    if raw and _AR.search(raw):
+        return raw
+    for key in (slug, SLUG_ALIAS.get(slug, "")):
+        if not key:
+            continue
+        row = index.get(key) or {}
+        name = str(row.get("name_ar") or "")
+        if name and _AR.search(name):
+            return name
+    return _ar_name(raw, str(team.get("name") or ""))
+
+
 def slugify(name: str) -> str:
     s = (name or "").lower().replace("'", "").replace("\u2019", "").replace(".", "")
     s = re.sub(r"[^a-z0-9]+", "-", s)
@@ -738,8 +773,9 @@ def _lineup_player(raw) -> dict:
     }
 
 
-def fixture_matches() -> list[dict]:
+def fixture_matches(index: dict[str, dict] | None = None) -> list[dict]:
     """المباريات من ملف الموقع: النتائج القريبة والمباريات الجاية."""
+    index = index or {}
     data = fetch_json("/data/fixtures.json") or {}
     out = []
     for day in data.get("days") or []:
@@ -760,8 +796,8 @@ def fixture_matches() -> list[dict]:
                 "time": m.get("kickoff") or "",
                 "league_slug": m.get("league_slug") or "",
                 "league": m.get("league_name") or "",
-                "home_ar": home.get("name_ar") or home.get("name") or "",
-                "away_ar": away.get("name_ar") or away.get("name") or "",
+                "home_ar": _team_ar(home, index),
+                "away_ar": _team_ar(away, index),
                 "home_slug": home.get("slug") or slugify(home.get("name", "")),
                 "away_slug": away.get("slug") or slugify(away.get("name", "")),
                 "home_en": home.get("name") or "",
@@ -884,7 +920,7 @@ def main() -> int:
     season = (fetch_json("/data/leagues.json") or {}).get("season") or "2026/27"
 
     teams = build_team_index(leagues_meta)
-    site_matches = fixture_matches()
+    site_matches = fixture_matches(teams)
     csv_matches = season_csv_matches(leagues_meta, teams, season)
 
     # خريطة الأيام: مفتاح (تاريخ, سلَغ البيت, سلَغ الضيف) عشان مفيش تكرار
