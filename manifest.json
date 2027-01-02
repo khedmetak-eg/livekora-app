@@ -1,0 +1,11 @@
+{
+  "name": "لايف كورة",
+  "short_name": "لايف كورة",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#F5F6F2",
+  "theme_color": "#0F7A3D",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": []
+}
